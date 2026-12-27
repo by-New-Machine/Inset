@@ -232,6 +232,10 @@ class ListTemplateTest(unittest.TestCase):
             with self.assertRaises(IuiError) as err:
                 expand_template(_list_doc({"title": "Keys", "detail": detail}))
             self.assertIn("string", err.exception.hint)
+        node = {"id": "test", 1: "x"}
+        with self.assertRaises(IuiError) as err:
+            expand_template({"template": "architecture", "title": "Keys", "nodes": [node]})
+        self.assertIn("string", err.exception.hint)
 
     def test_raw_blueprint_bars_contract_unchanged(self) -> None:
         raw = {

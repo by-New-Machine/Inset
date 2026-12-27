@@ -8,7 +8,7 @@ from inset import IuiError, validate_spec
 
 
 def plot_spec(*, extra=None, **changes):
-    props = dict(formula="t", xVar="t", bindX="x", xMin=0, xMax=10, yMin=0, yMax=10)
+    props = {"formula": "t", "xVar": "t", "bindX": "x", "xMin": 0, "xMax": 10, "yMin": 0, "yMax": 10}
     siblings = {"plot": {"type": "Plot", "props": {**props, **changes}}, **(extra or {})}
     elements = {"root": {"type": "Stack", "children": list(siblings)}, **siblings}
     return {"version": 2, "root": "root", "state": {"x": 5}, "elements": elements}

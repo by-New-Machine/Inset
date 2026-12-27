@@ -34,9 +34,9 @@ class ProcessTests(unittest.TestCase):
                     kwargs["timeout"] = 1
                 return communicate(proc, *args, **kwargs)
 
-            with patch.object(subprocess.Popen, "communicate", shorten):
-                with self.assertRaisesRegex(RuntimeError, "timed out after 30 seconds"):
-                    run_cmd([sys.executable, "-c", command], cwd=work)
+            deadline = patch.object(subprocess.Popen, "communicate", shorten)
+            with deadline, self.assertRaisesRegex(RuntimeError, "timed out after 30 seconds"):
+                run_cmd([sys.executable, "-c", command], cwd=work)
             child = int(ready.read_text())
             with self.assertRaises(ProcessLookupError):
                 os.kill(child, 0)
@@ -54,9 +54,8 @@ class ProcessTests(unittest.TestCase):
                 "time.sleep(5)\n", encoding="utf-8",
             )
             browser.chmod(0o700)
-            with patch.dict(os.environ, {"CHROME_BIN": str(browser)}):
-                with self.assertRaises(subprocess.TimeoutExpired):
-                    run_browser(["guide.html"], timeout=1.5)
+            with patch.dict(os.environ, {"CHROME_BIN": str(browser)}), self.assertRaises(subprocess.TimeoutExpired):
+                run_browser(["guide.html"], timeout=1.5)
             pid, profile = ready.read_text().split(" ", 1)
             with self.assertRaises(ProcessLookupError):
                 os.kill(int(pid), 0)
@@ -80,9 +79,9 @@ class ProcessTests(unittest.TestCase):
             run_process(["git", "--version"], env={"PATH": ":.:bin"}, timeout=2)
 
     def test_missing_browser_does_not_pass_silently(self) -> None:
-        with patch("tests.browser.run_process", return_value=subprocess.CompletedProcess([], 77)):
-            with self.assertRaisesRegex(unittest.SkipTest, "CHROME_BIN"):
-                run_browser(["guide.html"])
+        missing = patch("tests.browser.run_process", return_value=subprocess.CompletedProcess([], 77))
+        with missing, self.assertRaisesRegex(unittest.SkipTest, "CHROME_BIN"):
+            run_browser(["guide.html"])
 
     def test_check_ignores_cdpath(self) -> None:
         root = Path(__file__).resolve().parents[1]

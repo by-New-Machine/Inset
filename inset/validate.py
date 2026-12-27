@@ -7,10 +7,20 @@ from copy import deepcopy
 from typing import Any
 
 from .ast_eval import compile_derived_dag, is_real_number, slider_grid_values
-from .catalog import CATALOG, ELEMENT_TOP_KEYS, RESERVED_TOP_KEYS, V1_KINDS, V2_ROOT_KEYS
+from .catalog import (
+    CATALOG,
+    ELEMENT_TOP_KEYS,
+    RESERVED_TOP_KEYS,
+    V1_KINDS,
+    V2_ROOT_KEYS,
+)
 from .errors import IuiError
 from .validate_props import (
-    PROP_VALIDATORS, check_allowed_props, check_display_fields, check_scalar, collect_plot_cursor,
+    PROP_VALIDATORS,
+    check_allowed_props,
+    check_display_fields,
+    check_scalar,
+    collect_plot_cursor,
 )
 
 MAX_ELEMENTS = 200

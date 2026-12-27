@@ -250,13 +250,7 @@ def _list_steps_props(detail: dict[str, Any], dpath: str) -> dict[str, Any]:
     return props
 
 
-def _list_detail_element(raw_detail: Any, dpath: str, row_title: str) -> dict[str, Any]:
-    if isinstance(raw_detail, str):
-        if not raw_detail.strip():
-            raise IuiError("INVALID_TEMPLATE", dpath, "List item requires non-empty string 'detail'", "Provide text or a plot/figure/steps object.")
-        return {"type": "Text", "props": {"variant": "note", "text": raw_detail}}
-    if not isinstance(raw_detail, dict):
-        raise IuiError("INVALID_TEMPLATE", dpath, "List item 'detail' must be a non-empty string or object", "Pass text or {values|figure|steps, ...}.")
+def _list_detail_mode(raw_detail: dict[str, Any], dpath: str) -> tuple[str, str]:
     for key in raw_detail:
         _check_public_key(key, dpath, "on list item detail")
     modes = [key for key in _LIST_DETAIL_MODES if key in raw_detail]
@@ -270,6 +264,17 @@ def _list_detail_element(raw_detail: Any, dpath: str, row_title: str) -> dict[st
     mode = modes[0]
     el_type, allowed = _LIST_DETAIL_MODES[mode]
     _check_object_keys(raw_detail, allowed, dpath, f"list {'plot' if mode == 'values' else mode} detail")
+    return mode, el_type
+
+
+def _list_detail_element(raw_detail: Any, dpath: str, row_title: str) -> dict[str, Any]:
+    if isinstance(raw_detail, str):
+        if not raw_detail.strip():
+            raise IuiError("INVALID_TEMPLATE", dpath, "List item requires non-empty string 'detail'", "Provide text or a plot/figure/steps object.")
+        return {"type": "Text", "props": {"variant": "note", "text": raw_detail}}
+    if not isinstance(raw_detail, dict):
+        raise IuiError("INVALID_TEMPLATE", dpath, "List item 'detail' must be a non-empty string or object", "Pass text or {values|figure|steps, ...}.")
+    mode, el_type = _list_detail_mode(raw_detail, dpath)
     if mode == "values":
         props = _plot_props_from_trend(raw_detail, dpath, "list")
         if "unit" in raw_detail:
@@ -331,9 +336,7 @@ def _expand_list(data: dict[str, Any]) -> dict[str, Any]:
 def _parse_arch_node(raw: Any, idx: int, seen_ids: set[str]) -> tuple[str, dict[str, Any], str]:
     if not isinstance(raw, dict) or not isinstance(raw.get("id"), str) or not raw["id"].strip():
         raise IuiError("INVALID_TEMPLATE", f"$.nodes[{idx}]", "Each architecture node requires non-empty string 'id'", "Add node id.")
-    for key in raw:
-        if key.startswith("_") or key not in _ARCH_NODE_KEYS:
-            raise IuiError("INVALID_TEMPLATE", f"$.nodes[{idx}].{key}", f"Invalid key {key!r} on architecture node", f"Allowed: {', '.join(sorted(_ARCH_NODE_KEYS))}.")
+    _check_object_keys(raw, _ARCH_NODE_KEYS, f"$.nodes[{idx}]", "architecture node")
     nid = raw["id"]
     if nid in seen_ids:
         raise IuiError("INVALID_TEMPLATE", f"$.nodes[{idx}].id", f"Duplicate node id: {nid!r}", "Use unique node ids.")

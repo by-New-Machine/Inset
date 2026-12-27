@@ -89,7 +89,7 @@ class ValidationTests(unittest.TestCase):
         for args in (["--validate-only"], []):
             result = subprocess.run(
                 [sys.executable, "-m", "inset", *args], cwd=Path(__file__).resolve().parents[1],
-                input=json.dumps(spec), capture_output=True, text=True, timeout=5,
+                input=json.dumps(spec), capture_output=True, text=True, timeout=5, check=False,
             )
             self.assertEqual(result.returncode, 2, result.stderr)
             self.assertFalse(result.stdout)

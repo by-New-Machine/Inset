@@ -10,7 +10,13 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from . import IuiError, build_html, parse_json_strict, validate_spec, write_output_atomic
+from . import (
+    IuiError,
+    build_html,
+    parse_json_strict,
+    validate_spec,
+    write_output_atomic,
+)
 from ._process import run_process
 from .plural import plural_form
 

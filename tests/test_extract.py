@@ -80,7 +80,7 @@ class InsetExtractTest(unittest.TestCase):
                 with self.subTest(entry=entry):
                     env = {**_git_env(), "PATH": entry + os.pathsep + os.environ["PATH"]}
                     res = subprocess.run(
-                        [str(BIN), "diff", "HEAD", "--repo", str(repo)], capture_output=True, env=env,
+                        [str(BIN), "diff", "HEAD", "--repo", str(repo)], capture_output=True, env=env, check=False,
                     )
                     self.assertEqual(res.returncode, 0, res.stderr)
                     rows = json.loads(res.stdout)["elements"]["tbl_files"]["props"]["rows"]
@@ -101,7 +101,7 @@ class InsetExtractTest(unittest.TestCase):
                 with self.subTest(args=args):
                     out.write_text("unchanged", encoding="utf-8")
                     res = subprocess.run(
-                        [str(BIN), "pr", "42", "-o", str(out), *args], env=env, capture_output=True,
+                        [str(BIN), "pr", "42", "-o", str(out), *args], env=env, capture_output=True, check=False,
                     )
                     self.assertEqual(res.returncode, 2)
                     self.assertIn(b"LIMIT_EXCEEDED", res.stderr)
