@@ -128,10 +128,10 @@ JS_LIST = """\
   }
 
   function hasOwnHeading(child) {
-    if (child.type === "Topbar" || child.props?.title) return true;
-    if (child.type !== "Stack" || child.props?.surface !== "panel") return false;
-    const first = elements[child.children?.[0]];
-    return first?.type === "Topbar" && !first.visible && Boolean(first.props?.bracket);
+    if (String(child.props?.title || "").trim()) return true;
+    const panel = child.type === "Stack" && child.props?.surface === "panel";
+    const first = panel ? elements[child.children?.[0]] : child;
+    return first?.type === "Topbar" && !first.visible && Boolean(String(first.props?.bracket || "").trim());
   }
 
   function listEntry(parent, detail, tab, fallback) {
@@ -143,8 +143,9 @@ JS_LIST = """\
     pane.setAttribute("aria-labelledby", button.id);
     if (child.type === "Text") pane.tabIndex = 0;
     pane.hidden = true;
-    if (tab.bracket || !(drawing || hasOwnHeading(child))) {
-      readingNode(pane, "h3", "list-title", tab.bracket || tab.label);
+    const heading = String(tab.bracket || "").trim();
+    if (heading || !(drawing || hasOwnHeading(child))) {
+      readingNode(pane, "h3", "list-title", heading || tab.label);
     }
     pane.appendChild(buildElement(tab.child));
     showListSource(pane, provenanceText(tab));

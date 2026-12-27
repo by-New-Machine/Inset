@@ -163,7 +163,27 @@ function switchDetails(narrow) {
   return { started, interrupted, restored, last, selected, keyboard: active(index) + active(detail) };
 }
 
+function settleChoice(isGrid) {
+  const group = document.querySelector(isGrid ? '[role="listbox"]' : '[role="radiogroup"]');
+  const items = group.querySelectorAll("button");
+  const indicator = isGrid ? group.parentElement.querySelector(".pipe-glider") : group.querySelector(".seg-pill");
+  const moving = () => indicator.getAnimations().filter(fx => fx.effect.getKeyframes().some(k => k.transform)).length;
+  const result = [];
+  for (const [button, key] of [[items[0], "Home"], [items[items.length - 1], "End"]]) {
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    result.push(moving());
+    button.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    result.push(moving());
+    for (const effect of indicator.getAnimations()) effect.finish();
+  }
+  return result;
+}
+
 export async function checkMotion(fixture, width, evaluate, mouse, setMotion) {
+  if (fixture === "demo.html" || fixture === "extra.html") {
+    const active = await evaluate(`(${settleChoice.toString()})(${fixture === "demo.html"})`);
+    assert.deepEqual(active, [1, 0, 1, 0], "Home and End must settle a highlight even at the current selection");
+  }
   if (fixture === "clock.html") await checkClock(evaluate, setMotion);
   if (fixture === "guide.html") {
     const narrow = width < 500;

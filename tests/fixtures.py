@@ -380,7 +380,10 @@ def make_list_details() -> dict[str, Any]:
     return {
         "version": 2, "root": "bundle", "lang": "en", "state": {"current": "r3", "a": 1, "b": 2},
         "elements": {
-            **{f"n{i}": {"type": "Text", "props": {"text": f"Text {i}"}} for i in range(32) if i not in (1, 3, 25)},
+            **{f"n{i}": {"type": "Text", "props": {"text": f"Text {i}"}} for i in range(32) if i not in (1, 3, 25, 30)},
+            "n30": {"type": "Stack", "props": {"surface": "panel"}, "children": ["blank", "series"]},
+            "blank": {"type": "Topbar", "props": {"bracket": "   "}},
+            "series": {"type": "Plot", "props": {"values": [3, 2, 1]}},
             "n1": {"type": "Stack", "props": {"surface": "panel"}, "children": ["heading", "controls"]},
             "heading": {"type": "Topbar", "props": {"bracket": "Entry 1"}},
             "controls": {"type": "Grid", "props": {"columns": 2}, "children": ["a", "b"]},

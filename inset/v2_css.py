@@ -120,7 +120,7 @@ _WIDGET_STYLES = (
     gap: 18px 36px;
   }
   .iui-panel > .txt-caption { color: var(--muted-ink); }
-  .iui-panel:has(> .plot-wrap:last-child) { padding-bottom: 18px; }
+  .iui-panel:where(:has(> .plot-wrap:last-child)) { padding-bottom: 18px; }
 """),
     ({"Plot", "Metric"}, """\
   .plot-value, .iui-panel > .cols-1 > .kpi-box:only-child .kpi-v {

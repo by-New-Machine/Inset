@@ -594,8 +594,13 @@ function inspectListDetails() {
   const flush = getComputedStyle(panel).boxShadow === "none" && getComputedStyle(panel).paddingLeft === "0px";
   const [a, b] = panel.querySelectorAll(".ctrl");
   const column = a.getBoundingClientRect().bottom < b.getBoundingClientRect().top;
+  if (narrow) back.click();
+  rows[30].click();
+  const series = outer.querySelector(".list-page > .iui-panel > .plot-wrap").parentElement;
+  const noInset = getComputedStyle(series).paddingBottom === "0px";
+  const fallback = series.parentElement.querySelector(".list-title")?.textContent === "Entry 30";
   return { aligned, textOnly, nestedHere, linked, same, untouched, mounted, reset, oneStop, current,
-    restoredVisible, visible, described, singleHeading, flush, column };
+    restoredVisible, visible, described, singleHeading, flush, column, noInset, fallback };
 }
 
 async function checkListDetails(evalExpr) {

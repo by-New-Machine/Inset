@@ -306,6 +306,7 @@ JS_VISUALS = {
       const next = choiceIndex(e, idx, btns.length);
       if (next >= 0) {
         e.preventDefault();
+        if (idx === next) highlight(btns[next]);
         state[bind] = btns[next].dataset.nodeId;
         notify();
         btns[next].focus();

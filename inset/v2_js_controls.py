@@ -483,6 +483,7 @@ JS_CONTROLS = {
       const next = choiceIndex(e, idx, btns.length);
       if (next < 0) return;
       e.preventDefault();
+      if (idx === next) highlight(btns[next].btn);
       state[bind] = btns[next].val;
       notify();
       btns[next].btn.focus();
