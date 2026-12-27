@@ -80,13 +80,18 @@ JS_WIDGETS_HEAD = """\
     }
   }
 
-  function formatNum(val, precision, unit = "", prefix = "", suffix = "", unitForms = null) {
-    if (!Number.isFinite(val)) return "—";
+  function numberParts(val, precision, unit = "", unitForms = null) {
+    if (!Number.isFinite(val)) return ["—", ""];
     const p = Number.isInteger(precision) ? Math.max(0, Math.min(6, precision)) : 0;
     let s = p === 0 ? String(Math.round(val)) : val.toFixed(p);
     if (/^-0(?:\\.0+)?$/.test(s)) s = s.slice(1);
     const u = Array.isArray(unitForms) ? (" " + formatPlural(Number(s), unitForms)) : unit;
-    return prefix + (ru ? s.replace(".", ",").replace(/^-/, "−") : s) + u + suffix;
+    return [ru ? s.replace(".", ",").replace(/^-/, "−") : s, u];
+  }
+
+  function formatNum(val, precision, unit = "", prefix = "", suffix = "", unitForms = null) {
+    if (!Number.isFinite(val)) return "—";
+    return prefix + numberParts(val, precision, unit, unitForms).join("") + suffix;
   }
 
   function makePixelSvg(bitmap, sizeCls, label = "") {
@@ -231,6 +236,7 @@ JS_WIDGETS = {
     const align = p.align ? " align-" + p.align : "";
     const noWrap = p.wrap === false ? " no-wrap" : "";
     div.className = `iui-stack ${dir} ${gap}${align}${noWrap}`;
+    if (p.surface === "panel") div.classList.add("iui-panel");
     appendChildren(div, el.children);
     return div;
   }
@@ -292,21 +298,24 @@ JS_WIDGETS = {
   function buildMetric(p) {
     const box = document.createElement("div");
     box.className = "kpi-box";
-    const k = document.createElement("div");
-    k.className = "kpi-k";
-    k.textContent = p.label || "";
     const v = document.createElement("div");
     v.className = "kpi-v" + (p.accent ? " accent" : "");
-    box.appendChild(k);
+    if (p.label) {
+      const k = document.createElement("div");
+      k.className = "kpi-k";
+      k.textContent = p.label;
+      box.appendChild(k);
+    }
+    const number = document.createElement("span");
+    const unit = document.createElement("span");
+    unit.className = "kpi-unit";
+    v.append(number, unit);
     box.appendChild(v);
     subscribers.push(env => {
-      if (p._ast !== undefined) {
-        v.textContent = formatNum(evalAst(p._ast, env), p.precision, p.unit || "", "", "", p.unitForms);
-      } else if (typeof p.value === "number") {
-        v.textContent = formatNum(p.value, p.precision, p.unit || "", "", "", p.unitForms);
-      } else {
-        v.textContent = String(p.value ?? "") + (p.unit || "");
-      }
+      const value = p._ast !== undefined ? evalAst(p._ast, env) : p.value;
+      [number.textContent, unit.textContent] = typeof value === "number"
+        ? numberParts(value, p.precision, p.unit || "", p.unitForms)
+        : [String(value ?? ""), p.unit || ""];
       if (p._accentAst !== undefined) {
         v.classList.toggle("accent", Boolean(evalAst(p._accentAst, env)));
       }

@@ -292,11 +292,11 @@ def make_browser_examples() -> dict[str, dict[str, Any]]:
         },
     }
     plots = {
-        "version": 2, "root": "root", "state": {"x": 0.25, "k": 1.5, "cursor": 0.1234},
+        "version": 2, "root": "root", "state": {"x": 0.25, "k": 1.5, "cursor": 0.1234, "tail": 1},
         "derived": {"wait": "x * k"},
         "elements": {
             "root": {"type": "Stack", "children": [
-                "x", "k", "model", "pole", "series", "flat", "single", "precise", "startGap", "free", "result",
+                "x", "k", "model", "pole", "series", "flat", "single", "precise", "startGap", "free", "result", "partial", "timeline",
             ]},
             "x": {"type": "Slider", "props": {"bind": "x", "min": 0, "max": 1, "step": 0.125}},
             "k": {"type": "Slider", "props": {"bind": "k", "min": 0.5, "max": 2, "step": 0.5, "precision": 2}},
@@ -317,6 +317,11 @@ def make_browser_examples() -> dict[str, dict[str, Any]]:
                 "formula": "t", "xVar": "t", "bindX": "cursor", "xMin": 0, "xMax": 1, "yMin": 0, "yMax": 1,
             }},
             "result": {"type": "FormulaValue", "props": {"formula": "cursor * 1000"}},
+            "partial": {"type": "Slider", "props": {"bind": "tail", "min": 0, "max": 1, "step": 0.3}},
+            "timeline": {"type": "Plot", "props": {
+                "title": "Latency", "values": list(range(14)),
+                "labels": [f"2026-12-{day} 09:00" for day in range(14, 28)],
+            }},
         },
     }
     listing = {
@@ -334,19 +339,23 @@ def make_browser_examples() -> dict[str, dict[str, Any]]:
         "plot-readings.html": plots,
         "drawings.html": drawings,
         "reading-drawings.html": make_reading_drawings(),
+        "reading-sources.html": make_reading_drawings(with_sources=True),
         "tpl-list.html": listing,
         "list-details.html": make_list_details(),
     }
 
 
-def make_reading_drawings() -> dict[str, Any]:
+def make_reading_drawings(with_sources: bool = False) -> dict[str, Any]:
     sections = {"radii": "Скругления", "spring": "Пружина", "ease": "Выезд панели", "plot": "Задержка"}
+    tabs = [{"id": key, "label": label, "child": key} for key, label in sections.items()]
+    if with_sources:
+        for tab in tabs:
+            tab["provenanceKind"] = "sim"
+        tabs[-1]["provenance"] = "Пример"
     return {
         "version": 2, "root": "menu", "title": "Примеры", "lang": "ru",
         "elements": {
-            "menu": {"type": "Tabs", "props": {"layout": "list", "tabs": [
-                {"id": key, "label": label, "child": key} for key, label in sections.items()
-            ]}},
+            "menu": {"type": "Tabs", "props": {"layout": "list", "tabs": tabs}},
             "radii": {"type": "Blueprint", "props": {"figure": "radii"}},
             "spring": {"type": "Blueprint", "props": {"figure": "spring"}},
             "ease": {"type": "Blueprint", "props": {"figure": "ease"}},

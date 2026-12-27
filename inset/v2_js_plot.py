@@ -5,7 +5,15 @@ JS_PLOT = """\
   const plotText = (r, e) => ru ? r : e;
   const plotFrom = plotText("было ", "from ");
   const plotNumber = new Intl.NumberFormat(plotText("ru", "en"), { maximumFractionDigits: 6 });
-  const plotWidth = s => Math.ceil(Array.from(s).length * 7.6);
+  // Measure offscreen. Selecting a point must never force a new layout.
+  let axisMeasure;
+  function plotWidth(s) {
+    if (axisMeasure === undefined) {
+      axisMeasure = document.createElement("canvas").getContext("2d");
+      if (axisMeasure) axisMeasure.font = "550 12px " + getComputedStyle(rootEl).getPropertyValue("--sans");
+    }
+    return Math.ceil(axisMeasure?.measureText(s).width ?? Array.from(s).length * 8) + 2;
+  }
   const plotRatio = (v, lo, hi) => lo === hi ? 0.5 : (v - lo) / (hi - lo);
 
   function plotFmt(n, suffix = "") {
@@ -60,8 +68,10 @@ JS_PLOT = """\
     const yTicks = values ? observationTicks(values) : [p.yMin, p.yMin / 2 + p.yMax / 2, p.yMax];
     const unit = (p.yUnit || "").trim();
     const original = values ? values.findIndex(Number.isFinite) : -1;
+    const first = p.labels?.[original];
     return {
       values, yTicks, unit,
+      originLabel: first && first.length <= 18 ? " · " + first : "",
       interactive: values ? values.length > 1 : Boolean(p.bindX),
       xMin: values ? 0 : p.xMin,
       xMax: values ? values.length - 1 : p.xMax,
@@ -81,7 +91,7 @@ JS_PLOT = """\
     }
     const sign = d > 0 ? "+" : "";
     const diff = Number.isFinite(d) ? sign + plotFmt(d, cfg.diffUnit) : "";
-    return [diff, plotFrom + plotFmt(base.y, cfg.unit)];
+    return [diff, plotFrom + plotFmt(base.y, cfg.unit) + cfg.originLabel];
   }
 
   function plotKeyNext(key, x, step, shift, xMin, xMax) {
@@ -166,7 +176,18 @@ JS_PLOT = """\
     return { line: line.join(" "), dots: dots.join(" ") };
   }
 
-  function plotSurface(p, cfg) {
+  function showPlotGaps(wrap, values, labels) {
+    if (!values?.includes(null)) return;
+    const gaps = values.flatMap((v, i) => v === null ? [labels?.[i] ?? String(i + 1)] : []);
+    const short = gaps.length <= 3 && gaps.join(", ").length <= 50;
+    const note = plotEl(wrap, "plot-gaps", "div");
+    note.textContent = short
+      ? plotText("Нет данных", "No data") + " · " + gaps.join(", ")
+      : plotText("Пропущено замеров", "Missing samples") + " · " + gaps.length + " / " + values.length;
+    return { note, index: gaps.length === 1 ? values.indexOf(null) : -1 };
+  }
+
+  function plotSurface(p, cfg, move) {
     const { interactive, xMin, xMax, yMin, yMax, yTicks } = cfg;
     const el = plotEl;
     const wrap = el(null, "plot-wrap", "div");
@@ -180,8 +201,14 @@ JS_PLOT = """\
     const current = el(reading, "plot-value");
     const amount = el(current, "plot-number");
     const suffix = el(current, "plot-unit");
-    const change = el(reading, "plot-change");
-    const reference = el(reading, "plot-reference");
+    const navigate = cfg.values && interactive ? stepper(positionSlot, [
+      plotText("Предыдущий замер", "Previous sample"), plotText("Следующий замер", "Next sample"),
+    ].map(label => p.title ? label + " · " + p.title : label), move, true) : null;
+    if (navigate) reading.appendChild(navigate.group);
+    meta.hidden = !p.title && Boolean(navigate);
+    const comparison = el(reading, "plot-comparison");
+    const change = el(comparison, "plot-change");
+    const reference = el(comparison, "plot-reference");
     const svg = plotShape("svg", {
       class: `plot-svg${interactive ? " interactive" : ""}`,
       role: interactive ? "slider" : "img",
@@ -194,7 +221,12 @@ JS_PLOT = """\
       svg.setAttribute("aria-valuemax", String(xMax));
     }
     wrap.appendChild(svg);
-    return { wrap, meta, positionSlot, position, reading, current, amount, suffix, change, reference, svg };
+    const gap = showPlotGaps(wrap, cfg.values, p.labels);
+    if (gap) {
+      gap.note.id = `plot-gaps-${++plotId}`;
+      svg.setAttribute("aria-describedby", gap.note.id);
+    }
+    return { wrap, position, reading, current, amount, suffix, change, reference, svg, navigate, gap };
   }
 
   function longestLabel(texts) {
@@ -212,8 +244,9 @@ JS_PLOT = """\
     const { values, interactive, xMin, xMax, yTicks, yMin, yMax, unit, diffUnit } = cfg;
     const samples = p.samples || 48;
     const fmt = plotFmt, shape = plotShape;
-    const { wrap, meta, positionSlot, position, reading, current, amount, suffix, change, reference, svg } = plotSurface(p, cfg);
     let baseline = cfg.baseline, selected = xMax, displayed = null;
+    const { wrap, position, reading, current, amount, suffix, change, reference, svg, navigate, gap } =
+      plotSurface(p, cfg, step => select(selected + step));
 
     // Let CSS wrap a representative readout in the same grid cell. No DOM measurement on drag.
     function reserveReadout() {
@@ -222,6 +255,8 @@ JS_PLOT = """\
       const reserve = reading.cloneNode(true);
       reserve.classList.add("plot-reserve");
       reserve.setAttribute("aria-hidden", "true");
+      reserve.inert = true;
+      reserve.querySelectorAll("button").forEach(button => button.replaceWith(plotEl(null, "step-key")));
       const put = (cls, val) => { reserve.querySelector(`.plot-${cls}`).textContent = val; };
       put("number", longestLabel(known.map(v => fmt(v))));
       put("unit", unit ? `\xa0${unit}` : "");
@@ -229,14 +264,15 @@ JS_PLOT = """\
         const d = plotDelta(v, baseline.y, true);
         return d ? `${d > 0 ? "+" : ""}${fmt(d, diffUnit)}` : "";
       })));
-      put("reference", plotFrom + fmt(baseline.y, unit));
+      put("reference", plotFrom + fmt(baseline.y, unit) + cfg.originLabel);
+      if (!p.labels) put("caption", positionText(xMax));
       wrap.appendChild(reserve);
     }
     reserveReadout();
 
-    const padR = 12, padT = 12, padB = 34;
+    const padT = 12, padB = 34;
     const tickWidth = Math.max(...yTicks.map(y => plotWidth(fmt(y)))) + 12;
-    let W = 360, H = 190, padL = 36;
+    let W = 360, H = 190, padL = 36, padR = 12;
     const xLabels = [];
     const activeLabel = shape("text", { class: "plot-tick" });
     const pLine = shape("path", { class: "plot-line" });
@@ -276,47 +312,71 @@ JS_PLOT = """\
     }
 
     function tickBox(x, text) {
-      const width = W - padL - padR;
-      const limit = Math.floor((xMin === xMax ? width : width * 0.46) / 7.6);
-      const chars = Array.from(text);
-      const caption = chars.length > limit ? `${chars.slice(0, Math.max(1, limit - 1)).join("")}…` : text;
+      const limit = W * (xMin === xMax ? 0.9 : 0.45);
+      let caption = text;
+      if (plotWidth(text) > limit) {
+        const chars = Array.from(text);
+        let lo = 1, hi = chars.length;
+        while (lo < hi) {
+          const mid = Math.ceil((lo + hi) / 2);
+          if (plotWidth(chars.slice(0, mid).join("") + "…") <= limit) lo = mid;
+          else hi = mid - 1;
+        }
+        caption = chars.slice(0, lo).join("") + "…";
+      }
       const w = plotWidth(caption);
-      const left = Math.max(padL, Math.min(W - padR - w, sx(x) - w / 2));
-      return { caption, left, right: left + w };
+      const center = Math.max(w / 2, Math.min(W - w / 2, sx(x)));
+      return { caption, center, left: center - w / 2, right: center + w / 2 };
     }
 
-    function slotCount(width) {
-      if (!values) return 3;
-      const fitAll = values.length <= 12 && values.every((_, i) => plotWidth(tick(i)) + 12 <= width / values.length);
-      return fitAll ? values.length : Math.min(values.length, Math.max(3, Math.min(7, Math.floor(width / 100) + 1)));
+    function tickPositions(width) {
+      if (!values) return [xMin, xMin / 2 + xMax / 2, xMax];
+      const pitch = width / Math.max(1, values.length - 1);
+      const fitAll = values.length <= 12 && values.every((_, i) => plotWidth(tick(i)) + 8 <= pitch);
+      const slots = Math.max(2, Math.min(6, Math.floor(width / 100)));
+      // Widen the interval as a whole instead of dropping a single crowded date.
+      const start = fitAll ? 1 : Math.max(1, Math.round(xMax / slots));
+      for (let step = start; step <= xMax; step++) {
+        const dates = [];
+        for (let x = xMax; x >= 0; x -= step) dates.push(x);
+        const boxes = dates.map(x => tickBox(x, tick(x)));
+        if (boxes.every((box, i) => !i || box.right + 8 <= boxes[i - 1].left)) return dates.reverse();
+      }
+      return [xMax];
     }
 
     function drawXTicks() {
       const width = W - padL - padR;
-      const slots = slotCount(width);
+      const positions = tickPositions(width);
       const last = tickBox(xMax, tick(xMax));
       let right = -Infinity;
       xLabels.length = 0;
-      for (let i = 0; i < slots; i++) {
-        const raw = xMin + i / Math.max(1, slots - 1) * (xMax - xMin);
-        const x = values ? Math.round(raw) : raw;
+      for (const x of positions) {
         const box = tickBox(x, tick(x));
-        if (box.left < right + 8 || (i < slots - 1 && box.right + 8 > last.left)) continue;
-        box.el = axisText(box.left, H - 8, "start", box.caption);
+        if (box.left < right + 8 || (x !== xMax && box.right + 8 > last.left)) continue;
+        box.el = axisText(box.center, H - 8, "middle", box.caption);
         xLabels.push(box);
         right = box.right;
       }
       activeLabel.setAttribute("y", H - 8);
-      // A shortened axis caption must still have a full, visible counterpart.
-      positionSlot.hidden = Boolean(p.labels?.every(s => plotWidth(s) <= width * 0.46));
-      meta.hidden = !p.title && positionSlot.hidden;
+    }
+
+    function drawGap() {
+      if (!gap || gap.index <= xMin || gap.index >= xMax) return;
+      const message = plotText("Нет данных", "No data");
+      const room = sx(gap.index + 1) - sx(gap.index - 1);
+      gap.note.hidden = room >= plotWidth(message) + 18;
+      if (!gap.note.hidden) return;
+      const label = axisText(sx(gap.index), (H - padB + padT) / 2 + 4, "middle", message);
+      label.setAttribute("class", "plot-gap");
     }
 
     function selectTick(x) {
       if (!interactive) return;
       const box = tickBox(x, tick(x));
       activeLabel.textContent = box.caption;
-      activeLabel.setAttribute("x", box.left);
+      activeLabel.setAttribute("text-anchor", "middle");
+      activeLabel.setAttribute("x", box.center);
       for (const item of xLabels) {
         item.el.style.visibility = item.right + 8 < box.left || item.left > box.right + 8 ? "" : "hidden";
       }
@@ -326,10 +386,12 @@ JS_PLOT = """\
       svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
       svg.replaceChildren();
       padL = Math.max(28, Math.min(tickWidth, W - Math.min(108, W / 2)));
+      padR = Math.max(12, Math.min(32, Math.ceil(plotWidth(tick(xMax)) / 2), W / 8));
       pGuide.setAttribute("y2", H - padB + 5);
       drawYTicks();
       drawXTicks();
       svg.append(pBase, pLine, pDots, pOrigin, pGuide, pDistance, pMark, activeLabel);
+      drawGap();
     }
 
     function updateMarker(x, y) {
@@ -359,6 +421,7 @@ JS_PLOT = """\
       if (!baseline) baseline = { x, y };
       const valid = Number.isFinite(y);
       position.textContent = positionText(x);
+      navigate?.update(x === xMin, x === xMax);
       amount.textContent = fmt(y);
       suffix.textContent = valid && unit ? `\xa0${unit}` : "";
       current.classList.toggle("missing", !valid);

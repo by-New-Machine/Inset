@@ -1,32 +1,20 @@
 {
-  "version": 2,
+  "template": "list",
   "lang": "en",
   "title": "Inset examples",
-  "root": "examples",
-  "elements": {
-    "examples": {
-      "type": "Tabs",
-      "props": {
-        "layout": "list",
-        "tabs": [
-          {"id": "corners", "label": "Nested corners", "summary": "Radius and inset", "child": "radii"},
-          {"id": "motion", "label": "Spring motion", "summary": "Mass and damping", "child": "spring"},
-          {"id": "timing", "label": "Panel transition", "summary": "Bézier curve", "child": "ease"},
-          {"id": "series", "label": "Response time", "summary": "14 sample days", "child": "trend"}
-        ]
-      }
-    },
-    "radii": {"type": "Blueprint", "props": {"figure": "radii"}},
-    "spring": {"type": "Blueprint", "props": {"figure": "spring"}},
-    "ease": {"type": "Blueprint", "props": {"figure": "ease"}},
-    "trend": {
-      "type": "Plot",
-      "props": {
+  "items": [
+    {"title": "Nested corners", "summary": "Radius and inset", "detail": {"figure": "radii"}},
+    {"title": "Spring motion", "summary": "Mass and damping", "detail": {"figure": "spring"}},
+    {"title": "Panel transition", "summary": "Bézier curve", "detail": {"figure": "ease"}},
+    {
+      "title": "Response time",
+      "summary": "14 sample days",
+      "detail": {
         "title": "Response time over two weeks",
-        "yUnit": " ms",
+        "unit": "ms",
         "labels": ["Dec 14", "Dec 15", "Dec 16", "Dec 17", "Dec 18", "Dec 19", "Dec 20", "Dec 21", "Dec 22", "Dec 23", "Dec 24", "Dec 25", "Dec 26", "Dec 27"],
         "values": [38.45, 39.65, 33.2, 36.4, 32.85, 34.1, 28.5, 26.35, 29.3, 25.6, 28.15, 23.3, 23.65, 21.8]
       }
     }
-  }
+  ]
 }

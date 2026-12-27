@@ -195,6 +195,12 @@ async function readPlots() {
   const initial = read(model);
   const sliderStart = read(document.querySelector(".trk"));
   const explicitPrecision = read(document.querySelectorAll(".trk")[1]);
+  const tail = document.querySelectorAll(".ctrl")[2];
+  const tailSlider = tail.querySelector(".trk");
+  const partialStep = [...tail.querySelectorAll("button")].map(b => {
+    b.click();
+    return tailSlider.getAttribute("aria-valuenow");
+  });
   key(model, "ArrowRight");
   const fraction = read(model);
   const sliderNext = read(document.querySelector(".trk"));
@@ -205,6 +211,10 @@ async function readPlots() {
   const path = series.querySelector(".plot-line");
   const before = path.getAttribute("d");
   const latest = read(series);
+  const chart = series.parentElement;
+  const delta = getComputedStyle(chart.querySelector(".plot-change"));
+  const matchesAmount = delta.fontFamily === getComputedStyle(chart.querySelector(".plot-number")).fontFamily;
+  const gaps = chart.querySelector(".plot-gaps")?.innerText;
   const top = series.getBoundingClientRect().top;
   key(series, "ArrowLeft");
   const negative = read(series);
@@ -233,10 +243,10 @@ async function readPlots() {
   const dependent = document.querySelector(".formula-inline strong").textContent;
   key(free, "End");
   return {
-    cursor, dependent, end: free.getAttribute("aria-valuenow"),
+    cursor, dependent, partialStep, end: free.getAttribute("aria-valuenow"),
     labels, hover, resized, next: read(precise), startGap: read(startGap),
     initial, sliderStart, sliderNext, explicitPrecision, fraction, changedScale, gap, poleX: pole.getAttribute("aria-valuenow"), shift,
-    latest, negative, missing, zero, first, last: read(series),
+    latest, negative, missing, zero, first, last: read(series), matchesAmount, gaps,
     unchanged: path === series.querySelector(".plot-line") && path.getAttribute("d") === before,
     segments: (before.match(/M/g) || []).length, flat: read(flat), single: single.getAttribute("role"),
     badCoords: [...document.querySelectorAll(".plot-svg")].some(el => /NaN|Infinity/.test(el.outerHTML)),
@@ -391,10 +401,25 @@ async function checkTables(fixture, evalExpr) {
 }
 
 async function checkPlots(evalExpr) {
+  const sequence = await evalExpr(`(async () => {
+    const root = document.querySelectorAll(".plot-wrap").item(8);
+    const chart = root.querySelector(".plot-svg");
+    chart.style.width = "620px";
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const days = [...chart.querySelectorAll("text")].filter(t =>
+      t.textContent.startsWith("2026-12-") && t.style.visibility !== "hidden"
+    ).map(t => Number(t.textContent.slice(8, 10)));
+    chart.style.width = "";
+    return { days, name: root.querySelector(".step-key").getAttribute("aria-label") };
+  })()`);
+  assert.ok(sequence.days.length >= 2 && sequence.days.at(-1) === 27);
+  assert.equal(new Set(sequence.days.slice(1).map((day, i) => day - sequence.days[i])).size, 1, "timestamp spacing " + sequence.days);
+  assert.match(sequence.name, /Latency/);
   const plot = await evalExpr(`(${readPlots.toString()})()`);
   assert.deepEqual([plot.cursor, plot.dependent, plot.end], ["0.175", "175", "1"]);
   assert.deepEqual([plot.sliderStart, plot.sliderNext], ["0,25", "0,375"]);
   assert.equal(plot.explicitPrecision, "1,50");
+  assert.deepEqual(plot.partialStep, ["0.9", "1"], "a partial final step must be reversible");
   assert.match(plot.initial, /0,25.*0,375 мс/);
   assert.match(plot.fraction, /0,375.*0,5625 мс.*\+0,1875 мс/);
   assert.match(plot.changedScale, /0,75 мс.*\+0,375 мс/);
@@ -407,6 +432,8 @@ async function checkPlots(evalExpr) {
   assert.match(plot.first, /Пн.*нет данных/i);
   assert.equal(plot.latest, plot.last);
   assert.equal(plot.segments, 2, "a missing observation must break the line");
+  assert.ok(plot.matchesAmount, "a standalone delta should use the amount's typeface");
+  assert.match(plot.gaps, /нет данных.*Пн.*Чт/i, "explain missing dates before the user moves the cursor");
   assert.equal(plot.unchanged, true, "selections must leave the series path intact");
   assert.equal(plot.shift, 0, "a missing observation must not move the chart under the pointer");
   assert.match(plot.flat, /нет данных/i);
@@ -583,7 +610,7 @@ async function inspectReadingDrawings() {
   const field = document.querySelector(".list-index input");
   const back = document.querySelector(".list-back");
   const rows = [...document.querySelectorAll(".list-row")];
-  const heights = [], tops = [], titles = [], restored = [], hints = [];
+  const heights = [], tops = [], titles = [], restored = [], hints = [], lefts = [], sources = [];
   for (const row of rows) {
     row.click();
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -591,6 +618,9 @@ async function inspectReadingDrawings() {
     const title = pane.querySelector(".lab-title, .plot-title");
     titles.push(title.textContent);
     tops.push(title.getBoundingClientRect().top);
+    lefts.push(title.getBoundingClientRect().left);
+    const source = pane.querySelector(".list-source");
+    if (source?.offsetWidth) sources.push(source.textContent);
     heights.push(pane.parentElement.offsetHeight);
     const hint = pane.querySelector(".lab-hint");
     if (hint) hints.push(hint.getBoundingClientRect().bottom);
@@ -602,14 +632,16 @@ async function inspectReadingDrawings() {
   field.value = "ВЛОЖЕННЫЕ";
   field.dispatchEvent(new Event("input"));
   const found = rows.filter(row => !row.hidden).map(row => row.textContent);
-  return { heights, tops, titles, found, restored, hints };
+  return { heights, tops, titles, found, restored, hints, lefts, sources };
 }
 
-async function checkReadingDrawings(width, evalExpr) {
+async function checkReadingDrawings(width, evalExpr, withSources) {
   const result = await evalExpr("(" + inspectReadingDrawings.toString() + ")()");
   assert.deepEqual(result.found, ["Скругления"]);
   assert.deepEqual(result.titles, ["Вложенные радиусы", "Пружина", "Движение панели", "Время ответа"]);
   const span = values => Math.max(...values) - Math.min(...values);
+  assert.deepEqual(result.sources, withSources ? ["Модель", "Модель", "Модель", "Пример"] : []);
+  assert.ok(span(result.lefts) <= 1, "inconsistent title inset: " + result.lefts);
   assert.ok(span(result.tops) <= 3, "inconsistent title alignment: " + result.tops);
   if (width === 320) {
     assert.deepEqual(result.restored, [true, true, true, true]);
@@ -638,8 +670,98 @@ async function checkArchitecture(fixture, evalExpr) {
   assert.deepEqual(stages, expected);
 }
 
+function inspectEstimate() {
+  const controls = [...document.querySelectorAll(".trk")];
+  const [less, more] = document.querySelectorAll(".ctrl .stepper button");
+  if (!less || !more) return null;
+  const results = [];
+  const widths = [];
+  function read() {
+    results.push(document.querySelector(".kpi-v")?.textContent.trim());
+    for (const stepper of document.querySelectorAll(".ctrl .stepper")) {
+      widths.push(stepper.getBoundingClientRect().width);
+    }
+  }
+  read();
+  more.click();
+  read();
+  less.click();
+  read();
+  for (const [i, key] of [[0, "End"], [1, "End"], [0, "Home"]]) {
+    controls[i].dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    read();
+  }
+  less.click();
+  read();
+  const aligned = [...document.querySelectorAll(".ctrl")].every(ctrl => {
+    const box = cls => ctrl.querySelector(cls).getBoundingClientRect();
+    const name = box(".ctrl-name"), value = box(".ctrl-val"), track = box(".trk");
+    const steps = box(".stepper");
+    return Math.abs(name.left - track.left) < 1 && Math.abs(steps.right - track.right) < 1 &&
+      Math.abs((name.top + name.bottom) - (value.top + value.bottom)) < 2;
+  });
+  return { results, aligned, stable: Math.max(...widths) - Math.min(...widths) < 1, hasChart: !!document.querySelector(".plot-svg") };
+}
+
+function inspectWeek() {
+  const [prev, next] = document.querySelectorAll(".plot-nav button");
+  if (!prev || !next) return null;
+  const chart = document.querySelector(".plot-svg");
+  const read = () => chart.getAttribute("aria-valuetext").replaceAll(/\s+/g, " ");
+  const rect = el => el.getBoundingClientRect();
+  const midX = el => (rect(el).left + rect(el).right) / 2;
+  const nav = prev.parentElement;
+  const offset = Math.abs(midX(nav) - midX(nav.querySelector(".plot-caption")));
+  const imbalance = Math.abs((rect(prev).left - rect(nav).left) - (rect(nav).right - rect(next).right));
+  const top = rect(chart).top;
+  const latest = read();
+  const tickOffset = Math.abs(midX(chart.querySelector(".plot-tick")) - midX(chart.querySelector(".plot-mark")));
+  next.click();
+  const atEnd = read() === latest;
+  for (let i = 0; i < 3; i++) prev.click();
+  const missing = read();
+  const movement = Math.abs(rect(chart).top - top);
+  next.click();
+  const caption = document.querySelector(".plot-nav .plot-caption").textContent;
+  return { atEnd, latest, missing, caption, friday: read(), offset, imbalance, movement, tickOffset };
+}
+
 async function checkNavigation(fixture, width, evalExpr) {
-  if (fixture === "reading-drawings.html") await checkReadingDrawings(width, evalExpr);
+  if (fixture === "guide.html") {
+    const ticks = await evalExpr(`(async () => {
+      document.querySelectorAll(".list-row")[3].click();
+      await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+      return [...document.querySelectorAll(".plot-svg text")].filter(t =>
+        t.textContent.startsWith("Dec ") && t.style.visibility !== "hidden"
+      ).map(t => Number(t.textContent.slice(4)));
+    })()`);
+    assert.ok(ticks.length >= 2 && ticks.at(-1) === 27);
+    const gaps = ticks.slice(1).map((day, i) => day - ticks[i]);
+    assert.equal(new Set(gaps).size, 1, "use equal date intervals up to the latest observation " + ticks);
+  }
+  if (fixture === "simulator.html") {
+    const report = await evalExpr("(" + inspectEstimate.toString() + ")()");
+    assert.deepEqual(report, {
+      results: ["500 MB", "525 MB", "500 MB", "2500 MB", "5000 MB", "0 MB", "0 MB"],
+      aligned: true, stable: true, hasChart: false,
+    });
+  }
+  if (fixture === "trend.html") {
+    assert.match(await evalExpr(`document.getElementById(document.querySelector(".plot-svg")
+      .getAttribute("aria-describedby"))?.textContent || ""`), /No data.*Thu/, "announce the missing day even with an inline label");
+    const week = await evalExpr("(" + inspectWeek.toString() + ")()");
+    assert.ok(week?.atEnd, "the last date should be visible, with controls that stop at the edge");
+    assert.match(week.latest, /Sun.*21\.8 ms.*−16\.65 ms/);
+    assert.match(week.missing, /Thu.*No data/);
+    assert.equal(week.caption, "Fri");
+    assert.match(week.friday, /Fri.*32\.85 ms/);
+    assert.ok(week.imbalance < 1 && week.offset < 1, "off-centre date control " + JSON.stringify(week));
+    assert.ok(week.movement < 1, "plot shifted while stepping to missing day");
+    assert.ok(week.tickOffset < 1, "date must be centred beneath the marker " + week.tickOffset);
+  }
+  if (fixture === "reading-drawings.html" || fixture === "reading-sources.html") {
+    await checkReadingDrawings(width, evalExpr, fixture === "reading-sources.html");
+  }
   if (fixture === "tpl-list.html") await checkList(width, evalExpr);
   if (fixture === "list-details.html") await checkListDetails(evalExpr);
   if (fixture === "tpl-stages.html" || fixture === "tpl-architecture.html") await checkArchitecture(fixture, evalExpr);

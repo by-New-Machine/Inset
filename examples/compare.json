@@ -3,12 +3,14 @@
   "lang": "en",
   "title": "How to share a report",
   "columns": ["Format", "Changes on click", "Best for"],
+  "align": ["left", "left", "left"],
   "rows": [
     ["HTML", "Yes", "Exploring scenarios"],
     ["PNG", "No", "A single view"],
     ["JSON", "With a renderer", "Reusing the data"]
   ],
   "verdictColumns": ["Need", "Choose"],
+  "verdictAlign": ["left", "left"],
   "verdictRows": [
     ["The reader should be able to change a value", "HTML"],
     ["Only the visible values may be shared", "A reviewed screenshot"],

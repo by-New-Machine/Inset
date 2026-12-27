@@ -111,6 +111,20 @@ JS_LIST = """\
     return [tab.label, tab.summary, tab.group, tab.bracket, heading, text].join(" ").toLowerCase();
   }
 
+  function showListSource(pane, source) {
+    if (!source) return;
+    const note = readingNode(null, "span", "list-source", source);
+    const title = pane.querySelector(":scope > .lab:only-child > .lab-head > .lab-title, :scope > .plot-wrap:only-child > .plot-meta > .plot-title");
+    if (!title) {
+      pane.prepend(note);
+      return;
+    }
+    // Keep the content's own heading and spacing when identifying its source.
+    const heading = readingNode(null, "div", "list-caption");
+    title.replaceWith(heading);
+    heading.append(title, note);
+  }
+
   function listEntry(parent, detail, tab) {
     const child = elements[tab.child];
     const drawing = child.type === "Blueprint" && child.props?.figure;
@@ -120,12 +134,11 @@ JS_LIST = """\
     pane.setAttribute("aria-labelledby", button.id);
     if (child.type === "Text") pane.tabIndex = 0;
     pane.hidden = true;
-    const source = provenanceText(tab);
-    if (source) readingNode(pane, "div", "list-source", source);
     if (tab.bracket || !(drawing || child.props?.title || child.type === "Topbar")) {
       readingNode(pane, "h3", "list-title", tab.bracket || tab.label);
     }
     pane.appendChild(buildElement(tab.child));
+    showListSource(pane, provenanceText(tab));
     return { tab, button, pane, index: entrySearchText(tab, child, pane) };
   }
 

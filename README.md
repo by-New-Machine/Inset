@@ -16,7 +16,40 @@ Open `guide.html` in a browser with JavaScript enabled. Drag a blue handle, then
 
 The renderer uses the Python standard library. The generated page includes its data, styles and scripts. It works offline without a server, CDN, account or model call.
 
-## Start with a template
+## Compose a view
+
+Start with what the reader needs to do. In this example, moving a slider changes a storage estimate. The slider writes `photos` to `state` and the metric reads it in a formula. The same document works in the CLI and the Python API.
+
+```json
+{
+  "version": 2, "lang": "en", "title": "Photo estimate",
+  "root": "panel", "state": {"photos": 200},
+  "elements": {
+    "panel": {"type": "Stack", "props": {"surface": "panel"}, "children": ["heading", "result", "controls"]},
+    "heading": {"type": "Topbar", "props": {"bracket": "Space for photos", "provenanceKind": "estimate"}},
+    "result": {"type": "Grid", "props": {"columns": 1}, "children": ["size"]},
+    "size": {"type": "Metric", "props": {"formula": "photos * 2.5", "unit": " MB"}},
+    "controls": {"type": "Grid", "props": {"columns": 1}, "children": ["count"]},
+    "count": {"type": "Slider", "props": {"bind": "photos", "label": "Photos", "min": 0, "max": 1000, "step": 10}}
+  }
+}
+```
+
+Save this as `photos.json` and run `python3 -m inset -i photos.json -o photos.html`. At 200 photos the result is 500 MB. Each extra 10 photos adds 25 MB.
+
+| Task | Components |
+| --- | --- |
+| Arrange a view | Use `Stack` for a row or column, `Grid` for aligned columns, `Topbar` for a heading and `Stage` for a diagram. |
+| Navigate or choose | `Tabs` switches views, including a searchable list with `layout: "list"`. `SegmentedControl` sets one value. `PresetBar` can set several at once. |
+| Interact | `Slider` adjusts a quantity, `Toggle` switches a flag and `CopyButton` copies text. |
+| Explain a result | Use `Metric` for a main result, `FormulaValue` for an inline calculation, `Text` for context and `Badge` for a short label. |
+| Compare and explore | `Plot` charts observations or a function. `Table` holds rows, `Matrix` shows scores out of ten and `Diff` pairs two versions. |
+| Teach | `Blueprint` draws a sequence or interactive figure. `Flashcard` reveals an answer. |
+| Draw on a grid | `PixelIcon` draws a symbol, `PixelNodes` selects a stage, `PixelGrid` shows cells and `PixelCanvas` animates a process. |
+
+Use the existing components for new combinations. Inset includes each required builder once, including those in hidden views. Templates expand into the same components. Version 1 documents with `views` remain supported.
+
+## Common layouts
 
 ```sh
 echo '{"template":"trend","lang":"en","title":"Response time","unit":"ms","values":[38.45,33.2,null,21.8]}' | python3 -m inset -o trend.html
@@ -28,13 +61,16 @@ The gap is deliberate. The last point reads **21.8 ms**, down **16.65 ms** from 
 | --- | --- |
 | [Trend](examples/trend.json) | Select a day to see the change from the first known value. |
 | [List](examples/list.json) | Search observing notes and open a detail pane. |
-| [Lab](examples/lab.json) | Drag the handles or change `figure` to `spring` or `ease` and omit `params`. |
 | [Simulator](examples/simulator.json) | Vary photo count and file size to estimate storage. |
 | [Architecture](examples/architecture.json) | Step through the path from input to rendered page. |
 | [Compare](examples/compare.json) | Switch between the format comparison and the decision guide. |
-| [Audit](examples/audit.json) | Inspect a sample keyboard review and a proposed fix. |
 
-For a custom layout, combine components as in [the interactive guide](examples/guide.json). A version 2 document names a `root` and defines its components in `elements`. Inset includes code for the controls the document uses, including those in hidden tabs. Older version 1 documents with `views` are also accepted.
+The [interactive guide](examples/guide.json) combines charts and drawings in one list. Give each item a `title` and one `detail`. The detail can be text, a chart with `values` and optional `labels`, `unit` and `title`, a drawing with `figure` and optional `params` and `title`, or a sequence of `steps` with optional `formulas`. Each step has a `label` and optional numeric `bars`. Add `summary` or `group` to help readers find a row. Use `provenance` for a source label or `provenanceKind` for a localized `fact`, `estimate` or `sim` label.
+
+### Specialized examples
+
+- [Lab](examples/lab.json) presents one drawing. Drag the handles or change `figure` to `spring` or `ease` and omit `params`.
+- [Audit](examples/audit.json) shows a sample keyboard review and a proposed fix.
 
 ## Render and validate
 

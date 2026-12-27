@@ -3,6 +3,38 @@
 from __future__ import annotations
 
 JS_CONTROLS = {
+    "Stepper": """\
+  function stepper(slot, labels, move, arrows = false) {
+    const group = document.createElement("span");
+    group.className = "stepper" + (arrows ? " plot-nav" : "");
+    const keys = labels.map((label, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "step-key";
+      b.setAttribute("aria-label", label);
+      const svg = document.createElementNS(NS, "svg");
+      svg.setAttribute("viewBox", "0 0 16 16");
+      svg.setAttribute("aria-hidden", "true");
+      const path = document.createElementNS(NS, "path");
+      const paths = arrows ? ["M10 3.5 5.5 8l4.5 4.5", "M6 3.5 10.5 8 6 12.5"] : ["M3 8h10", "M3 8h10M8 3v10"];
+      path.setAttribute("d", paths[i]);
+      svg.appendChild(path);
+      b.appendChild(svg);
+      b.addEventListener("click", () => {
+        if (b.getAttribute("aria-disabled") !== "true") move(i === 0 ? -1 : 1);
+      });
+      return b;
+    });
+    group.append(keys[0], slot, keys[1]);
+    return {
+      group,
+      update(atStart, atEnd) {
+        keys[0].setAttribute("aria-disabled", String(atStart));
+        keys[1].setAttribute("aria-disabled", String(atEnd));
+      },
+    };
+  }
+""",
     "ChoiceKeys": """\
   function choiceIndex(e, index, length, vertical = true) {
     if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return -1;
@@ -202,8 +234,11 @@ JS_CONTROLS = {
     nm.textContent = p.label || bind;
     const valEl = document.createElement("span");
     valEl.className = "ctrl-val";
-    top.appendChild(nm);
-    top.appendChild(valEl);
+    const buttons = stepper(valEl, [
+      uiText("Уменьшить", "Decrease") + " · " + nm.textContent,
+      uiText("Увеличить", "Increase") + " · " + nm.textContent,
+    ], direction => adjust(direction, step));
+    top.append(nm, buttons.group);
 
     const trk = document.createElement("div");
     trk.className = "trk";
@@ -228,7 +263,8 @@ JS_CONTROLS = {
     wrap.appendChild(top);
     wrap.appendChild(trk);
 
-    const THUMB = 14, HALF = 7;
+    const THUMB = 18, HALF = THUMB / 2;
+    trk.style.setProperty("--thumb", THUMB + "px");
     const initVal = Number(state[bind]);
     const entry = {
       label: nm.textContent,
@@ -258,6 +294,7 @@ JS_CONTROLS = {
       const vis = (activePtr !== null || entry.active) ? entry.visualVal : snapped;
       const precision = Number.isInteger(p.precision) ? p.precision : digits(snapped);
       valEl.textContent = formatNum(snapped, precision, unit, "", "", p.unitForms);
+      buttons.update(snapped <= min, snapped >= max);
       trk.setAttribute("aria-valuenow", String(snapped));
       trk.setAttribute("aria-valuetext", valEl.textContent);
       const w = trk.clientWidth;
@@ -348,20 +385,29 @@ JS_CONTROLS = {
     trk.addEventListener("pointerup", endDrag);
     trk.addEventListener("pointercancel", endDrag);
 
-    trk.addEventListener("keydown", e => {
-      const mult = e.shiftKey ? 5 : 1;
-      let next = null;
-      if (e.key === "ArrowLeft" || e.key === "ArrowDown") next = Number(state[bind]) - keyStep * mult;
-      else if (e.key === "ArrowRight" || e.key === "ArrowUp") next = Number(state[bind]) + keyStep * mult;
-      else if (e.key === "Home") next = min;
-      else if (e.key === "End") next = max;
-      if (next !== null) {
-        e.preventDefault();
-        interruptAllSliderSprings();
-        state[bind] = snapSlider(next, min, max, step);
-        snapSpring(entry.spring, state[bind]);
-        notify();
+    function adjust(direction, amount) {
+      if (activePtr !== null) return;
+      interruptAllSliderSprings();
+      const current = Number(state[bind]);
+      let next = current + direction * amount;
+      if (direction < 0 && current === max && amount === step) {
+        // The last interval may be shorter than a full step.
+        const distance = Math.round((max - min) * FP_SCALE);
+        next = min + Math.floor((distance - 1) / Math.round(step * FP_SCALE)) * step;
       }
+      state[bind] = snapSlider(next, min, max, step);
+      snapSpring(entry.spring, state[bind]);
+      notify();
+    }
+
+    trk.addEventListener("keydown", e => {
+      const amount = keyStep * (e.shiftKey ? 5 : 1);
+      if (e.key === "ArrowLeft" || e.key === "ArrowDown") adjust(-1, amount);
+      else if (e.key === "ArrowRight" || e.key === "ArrowUp") adjust(1, amount);
+      else if (e.key === "Home") adjust(-1, max - min);
+      else if (e.key === "End") adjust(1, max - min);
+      else return;
+      e.preventDefault();
     });
 
     if ("ResizeObserver" in window) new ResizeObserver(render).observe(trk);

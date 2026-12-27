@@ -78,7 +78,7 @@ JS_EASE = """\
     const rise = 148 * phoneScale, bottom = (h + (220 - 148 / 4) * phoneScale) / 2 - 7;
     const phoneX = w - 110 * phoneScale - 7;
     const length = Math.max(1, phoneX - left - Math.min(w * 0.17, 100));
-    return { left, bottom, length, rise, phoneX, phoneScale, height: h };
+    return { left, bottom, length, rise, phoneX, phoneScale };
   }
 
   function easeHandles(lab, svg, frame, targets) {
@@ -118,10 +118,10 @@ JS_EASE = """\
       const x = left + length * time, y = bottom - rise * progress;
       phone.position(phoneX, bottom, phoneScale);
       phone.move(progress);
-      pathTo(guide, ["M", x, bottom + 6, "V", y, "H", phoneX - 7].join(" "));
+      pathTo(guide, ["M", x, 24, "V", y, "H", phoneX - 7].join(" "));
       pathTo(edge, ["M", phoneX - 9, y, "h 7"].join(" "));
       attrs(cursor, { cx: x, cy: y });
-      attrs(label, { x: Math.max(32, x), y: Math.min(frame.height - 4, bottom + rise / 4 + 20) });
+      attrs(label, { x: Math.max(32, x), y: 16 });
       label.textContent = stamp;
       return local("панель ", "sheet ") + Math.round(progress * 100) + "%";
     };

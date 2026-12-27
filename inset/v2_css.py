@@ -10,6 +10,7 @@ from .v2_css_lab import (
     RADII_CSS,
     SPRING_CSS,
 )
+from .v2_css_readouts import PLOT_CSS, SLIDER_CSS, STEPPER_CSS
 
 V2_CSS_BASE = """\
   :root {
@@ -27,11 +28,12 @@ V2_CSS_BASE = """\
     --blue-soft: color-mix(in srgb, var(--blue) 13%, transparent);
     --blue-line: color-mix(in srgb, var(--blue) 46%, transparent);
     --mono: var(--font-mono, Menlo, ui-monospace, monospace);
-    --sans: var(--font-sans, -apple-system, BlinkMacSystemFont, system-ui, sans-serif);
+    --sans: -apple-system, BlinkMacSystemFont, system-ui, var(--font-sans, sans-serif);
+    --result-font: 550 clamp(2.125rem, 11cqi, 2.625rem)/1.13 var(--sans);
     --plot-paper: var(--background);
     --ink-secondary: color-mix(in srgb, var(--ink) 32%, var(--muted-ink));
     --focus-ink: color-mix(in srgb, var(--blue) 78%, var(--ink));
-    --panel: #151517;
+    --panel: #131315;
     --hovered: color-mix(in srgb, var(--ink) 4%, transparent);
     --picked: color-mix(in srgb, var(--ink) 9%, transparent);
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -96,6 +98,43 @@ V2_CSS_BASE = """\
 
 # Shared selectors are included if any of their consumers are present.
 _WIDGET_STYLES = (
+    ({"Stack"}, """\
+  .iui-panel {
+    --plot-paper: var(--panel);
+    --gutter: clamp(16px, 3.6vw, 26px);
+    padding: var(--gutter);
+    border-radius: 20px;
+    background: var(--panel);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent);
+    font-family: var(--sans);
+  }
+  .iui-panel > .topbar { padding: 0; }
+  .iui-panel > .topbar .topbar-left { justify-content: flex-start; align-items: baseline; }
+  .iui-panel > .topbar .bracket { font-size: 1rem; font-weight: 500; letter-spacing: -0.014em; }
+  .iui-panel > .topbar .badge { font-size: 0.8125rem; }
+  .iui-panel > .iui-grid:has(> .ctrl) {
+    border-top: 1px solid var(--hair);
+    padding-top: 20px;
+    margin-top: 8px;
+    gap: 18px 36px;
+  }
+  .iui-panel > .txt-caption { color: var(--muted-ink); }
+  .iui-panel:has(> .plot-wrap:last-child) { padding-bottom: 18px; }
+"""),
+    ({"Plot", "Metric"}, """\
+  .plot-value, .iui-panel > .cols-1 > .kpi-box:only-child .kpi-v {
+    font: var(--result-font);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.034em;
+    margin-top: 0;
+  }
+  .plot-unit, .iui-panel > .cols-1 > .kpi-box:only-child .kpi-unit {
+    color: var(--ink-secondary);
+    font-size: 0.57em;
+    font-weight: 490;
+    letter-spacing: -0.02em;
+  }
+"""),
     ({"Lab"}, LAB_CSS),
     ({"radii"}, RADII_CSS),
     ({"Playback"}, PLAYBACK_CSS),
@@ -381,7 +420,6 @@ _WIDGET_STYLES = (
   }
 """),
     ({"Text"}, """\
-  /* Typography */
   .txt-title {
     font-family: var(--sans);
     font-size: 0.94rem;
@@ -402,7 +440,7 @@ _WIDGET_STYLES = (
     overflow-wrap: anywhere;
   }
   .txt-mono { font-size: 0.75rem; color: var(--ink); overflow-wrap: anywhere; }
-  .txt-caption { font-size: 0.75rem; letter-spacing: 0.02em; color: var(--ink-secondary); overflow-wrap: anywhere; }
+  .txt-caption { font: 0.8125rem/1.5 var(--sans); color: var(--ink-secondary); overflow-wrap: anywhere; }
 """),
     ({"Matrix"}, """\
   /* Matrix (zero-stagger crisp functional bars, subgrid-aligned across all rows) */
@@ -485,110 +523,9 @@ _WIDGET_STYLES = (
   .preset-btn:active { transform: scale(0.97); }
   .preset-btn.active { color: var(--blue); }
 """),
-    ({"Slider"}, """\
-  /* Custom pointer-captured Slider */
-  .ctrl { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-  .ctrl-top { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; font-size: 0.8125rem; }
-  .ctrl-name { color: var(--ink-secondary); font-family: var(--sans); overflow-wrap: anywhere; }
-  .ctrl-val { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
-  .trk {
-    position: relative;
-    height: 22px;
-    display: flex;
-    align-items: center;
-    cursor: pointer;
-    touch-action: none;
-    border-radius: var(--control-radius);
-  }
-  .trk::before { content: ""; position: absolute; inset: -11px 0; }
-  .trk[data-dragging="true"] { cursor: grabbing; }
-  .trk-rail { position: relative; width: 100%; height: 4px; border-radius: 2px; background: var(--cell-off); overflow: hidden; }
-  .trk-fill { position: absolute; inset: 0; background: var(--blue); transform-origin: 0 50%; }
-  .trk-thumb-wrap {
-    position: absolute;
-    top: 50%;
-    left: 0;
-    width: 14px;
-    height: 14px;
-    margin-top: -7px;
-    margin-left: -7px;
-    pointer-events: none;
-  }
-  .trk-thumb {
-    position: relative;
-    width: 100%;
-    height: 100%;
-    border-radius: 50%;
-    background: var(--blue);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: transform 120ms var(--ease-out);
-  }
-  .trk[data-dragging="true"] .trk-thumb { transition: none; transform: scale(1.1); }
-  .trk-thumb::before {
-    content: "";
-    position: absolute;
-    inset: -3px;
-    border-radius: inherit;
-    background: var(--blue);
-    opacity: 0;
-    transform: scale(0.9);
-    pointer-events: none;
-    transition: opacity 120ms var(--ease-out), transform 120ms var(--ease-out);
-  }
-  .trk-thumb::after { content: ""; position: relative; z-index: 1; width: 4px; height: 4px; border-radius: 50%; background: #ffffff; opacity: 0.92; }
-  .trk[data-dragging="true"] .trk-thumb::before { opacity: 0.22; transform: scale(1); }
-"""),
-    ({"Plot"}, """\
-  /* Plot */
-  .plot-wrap { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; overflow-wrap: anywhere; }
-  .plot-meta, .plot-reading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
-  .plot-meta { grid-area: 1/1; color: var(--ink-secondary); font-size: 0.8125rem; justify-content: space-between; margin-bottom: 6px; }
-  .plot-meta[hidden], .plot-position[hidden] { display: none; }
-  .plot-position { display: grid; min-width: 0; }
-  .plot-position::before, .plot-caption { grid-area: 1/1; }
-  .plot-position::before { content: attr(data-longest); visibility: hidden; }
-  .plot-title { color: var(--ink); font: 500 0.9375rem/1.4 var(--sans); letter-spacing: -0.012em; }
-  .plot-reading { grid-area: 2/1; align-self: start; line-height: 1.25; font-variant-numeric: tabular-nums; }
-  .plot-reserve { visibility: hidden; pointer-events: none; user-select: none; }
-  .plot-value {
-    font: 600 clamp(1.875rem, 9.5cqi, 2.25rem)/1.12 var(--sans);
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.045em;
-  }
-  .plot-unit { font-size: 0.58em; font-weight: 500; letter-spacing: -0.015em; }
-  .plot-value.missing { color: var(--ink-secondary); letter-spacing: -0.01em; }
-  .plot-value.missing .plot-number { font-size: 1.125rem; }
-  .plot-change { color: var(--blue); font-size: 1rem; font-weight: 600; letter-spacing: -0.02em; }
-  .plot-reference { color: var(--ink-secondary); font: 0.875rem/1.45 var(--sans); }
-  .plot-change:empty, .plot-reference:empty { display: none; }
-  .plot-reading.precise .plot-value { font-size: clamp(1.125rem, 6.8cqi, 1.625rem); }
-  @container (max-width: 28rem) {
-    .plot-reference { flex-basis: 100%; }
-    .plot-reading.precise .plot-change { font-size: 0.875rem; }
-    .plot-title { flex-basis: 100%; }
-  }
-  .plot-svg { grid-area: 3/1; width: 100%; height: clamp(190px, 32cqi, 236px); margin-top: 16px; display: block; user-select: none; }
-  .plot-svg.flat { height: 102px; }
-  .plot-svg.interactive { cursor: ew-resize; touch-action: pan-y pinch-zoom; }
-  .plot-svg:focus-visible { outline-offset: -2px; }
-  .plot-svg[data-dragging="true"] { cursor: grabbing; }
-  .plot-svg text { fill: var(--ink-secondary); font: 12px var(--mono); }
-  .plot-svg .plot-tick { fill: var(--blue); font-weight: 600; }
-  .plot-rule { stroke: var(--hair); shape-rendering: crispEdges; }
-  .plot-line, .plot-dots { fill: none; stroke: var(--ink); stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
-  .plot-dots { stroke-width: 4; }
-  .plot-origin { fill: var(--plot-paper); stroke: var(--ink); stroke-width: 1.5; }
-  .plot-guide { stroke: var(--blue-line); stroke-width: 1; shape-rendering: crispEdges; }
-  .plot-base { stroke: var(--dim-ink); stroke-dasharray: 2 4; }
-  .plot-distance { stroke: var(--blue); fill: none; shape-rendering: crispEdges; }
-  .plot-halo { fill: var(--blue-soft); }
-  .plot-mark { fill: var(--blue); stroke: var(--plot-paper); stroke-width: 2; paint-order: stroke; }
-  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-    .plot-texture { display: none; }
-  }
-"""),
+    ({"Stepper"}, STEPPER_CSS),
+    ({"Slider"}, SLIDER_CSS),
+    ({"Plot"}, PLOT_CSS),
     ({"Metric"}, """\
   .kpi-box { min-width: 0; font-family: var(--sans); }
   .kpi-k { font-size: 0.84375rem; color: var(--ink-secondary); overflow-wrap: anywhere; }
@@ -603,6 +540,7 @@ _WIDGET_STYLES = (
     transition: color 140ms var(--ease-out);
   }
   .kpi-v.accent { color: var(--blue); }
+  .iui-panel > .cols-1 > .kpi-box:only-child { container-type: inline-size; }
 """),
     ({"FormulaValue"}, """\
   .formula-inline { display: inline-flex; align-items: baseline; gap: 6px; font-size: 0.75rem; color: var(--ink-secondary); }
@@ -766,8 +704,9 @@ _WIDGET_STYLES = (
   .list-row .line-icon { color: var(--muted-ink); width: 20px; height: 20px; }
   .list-copy { display: grid; min-width: 0; gap: 2px; }
   .list-label { font-size: 0.9375rem; font-weight: 450; letter-spacing: -0.012em; }
-  .list-summary, .list-source { font-size: 0.8125rem; color: var(--muted-ink); }
-  .list-source { margin-bottom: 10px; }
+  .list-summary, .list-source { font: 400 0.8125rem/1.45 var(--sans); color: var(--muted-ink); }
+  .list-page > .list-source { display: block; margin-bottom: 10px; }
+  .list-caption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; min-width: 0; }
   .list-row[aria-current] { background: var(--picked); color: var(--ink); }
   .list-row[aria-current] .line-icon { color: var(--focus-ink); }
   .list-row:focus-visible, .list-back:focus-visible, .search-clear:focus-visible {
@@ -781,7 +720,7 @@ _WIDGET_STYLES = (
     .list-detail:has(> .list-page > :is(.lab-spring, .lab-ease):only-child) { min-height: calc(454px + 1.25rem); }
     .list-page:not([hidden]):has(> .lab:only-child) { display: grid; min-height: 100%; }
     .list-detail:has(> .list-page:not([hidden]) > .lab:only-child) { padding: 0; }
-    .list-detail:has(> .list-page > .lab:only-child) .list-page > .plot-wrap:only-child .plot-svg:not(.flat) { height: 284px; }
+    .list-detail:has(> .list-page > .lab:only-child) .list-page > .plot-wrap:only-child .plot-svg:not(.flat) { height: 282px; }
     .list-page > .plot-wrap:only-child .plot-meta { align-items: center; margin-block: -2px 20px; }
   }
   .list-back { display: none; }
@@ -812,7 +751,7 @@ _WIDGET_STYLES = (
   @container reader (max-width: 37rem) {
     .reader-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
     .list-detail, .list-empty { background: transparent; padding: 0; box-shadow: none; }
-    .list-page > .plot-wrap:only-child .plot-meta:has(.plot-title) { padding-top: 11px; margin-bottom: 12px; }
+    .list-page > .plot-wrap:only-child .plot-meta:has(.plot-title) { align-items: start; padding-top: 11px; margin-bottom: 12px; }
     .list-empty { padding-block: 28px; }
     .reader-grid.reading > .list-index, .reader-grid:not(.reading) > .list-detail { display: none; }
     .list-back { display: flex; gap: 3px; padding: 0 10px 0 2px; margin: 0 0 10px; color: var(--ink); }
@@ -850,6 +789,8 @@ _WIDGET_STYLES = (
   .tbl-sort { position: relative; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; padding: 0 12px 0 0; text-align: inherit; }
   .em-table .r .tbl-sort { padding-inline: 12px 0; }
   .em-table td { padding: 10px 8px; color: var(--ink); vertical-align: top; }
+  .em-table tr > :is(th, td):first-child { padding-inline-start: 0; }
+  .em-table tr > :is(th, td):last-child { padding-inline-end: 0; }
   @media (hover: hover) and (pointer: fine) {
     .em-table tbody tr:not(.total, .hl):hover td:not(.tbl-empty) { background: var(--hovered); }
     .em-table tbody td:first-child { border-radius: var(--inset-radius) 0 0 var(--inset-radius); }

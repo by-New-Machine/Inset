@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any
 
+from .ast_eval import is_real_number
 from .errors import IuiError
 from .figures import FIGURES, figure_for
+from .validate_props import PROP_VALIDATORS, PROVENANCE_KINDS
 
 
 @dataclass(frozen=True)
@@ -35,7 +38,10 @@ TEMPLATE_SPECS: dict[str, TemplateMeta] = {
     ),
     "list": TemplateMeta(
         "list",
-        "Searchable list with side-by-side detail on desktop and a return button on phones",
+        "Searchable list with side-by-side detail on desktop and a return button on phones. "
+        "Each item: {title, summary?, group?, provenance?, provenanceKind?, detail}. "
+        "Set detail to text, {values, labels?, unit?, title?} for a plot, "
+        "{figure, params?, title?} for a drawing, or {steps, formulas?} for numbered steps.",
         ("title", "items"),
         ("provenance", "provenanceKind"),
     ),
@@ -67,7 +73,13 @@ TEMPLATE_SPECS: dict[str, TemplateMeta] = {
 
 
 _ARCH_NODE_KEYS = frozenset({"id", "icon", "bitmap", "label", "tag", "detail"})
-_LIST_ITEM_KEYS = frozenset({"title", "detail", "summary", "group"})
+_LIST_ITEM_KEYS = frozenset({"title", "detail", "summary", "group", "provenance", "provenanceKind"})
+_LIST_STEP_KEYS = frozenset({"label", "bars"})
+_LIST_DETAIL_MODES: dict[str, tuple[str, frozenset[str]]] = {
+    "values": ("Plot", frozenset({"values", "labels", "unit", "title"})),
+    "figure": ("Blueprint", frozenset({"figure", "params", "title"})),
+    "steps": ("Blueprint", frozenset({"steps", "formulas"})),
+}
 
 
 def _req_str(data: dict[str, Any], key: str, tpl: str) -> str:
@@ -102,11 +114,17 @@ def _req_list(data: dict[str, Any], key: str, tpl: str) -> list[Any]:
     return val
 
 
+def _check_public_key(key: Any, path: str, label: str) -> None:
+    if not isinstance(key, str):
+        raise IuiError("INVALID_TEMPLATE", path, f"Non-string key {label}", "Use strings for all object keys.")
+    if key.startswith("_"):
+        raise IuiError("INVALID_TEMPLATE", f"{path}.{key}", f"Forbidden internal key {key!r} {label}", "Remove keys starting with '_'.")
+
+
 def _check_template_keys(data: dict[str, Any], meta: TemplateMeta) -> None:
     allowed = set(meta.required_keys) | set(meta.optional_keys) | {"template", "lang"}
     for key in data:
-        if not isinstance(key, str) or key.startswith("_"):
-            raise IuiError("INVALID_TEMPLATE", f"$.{key}", f"Forbidden internal key {key!r} in template '{meta.name}'", "Remove keys starting with '_'.")
+        _check_public_key(key, "$", f"in template '{meta.name}'")
         if key not in allowed:
             raise IuiError(
                 "INVALID_TEMPLATE",
@@ -162,44 +180,134 @@ def _expand_lab(data: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _plot_props_from_trend(data: dict[str, Any], path: str, tpl: str) -> dict[str, Any]:
+    values = data.get("values")
+    if not isinstance(values, list) or not values:
+        raise IuiError("INVALID_TEMPLATE", f"{path}.values", f"Template '{tpl}' requires non-empty list 'values'", "Provide 'values' list.")
+    props: dict[str, Any] = {"values": list(values)}
+    if "labels" in data:
+        labels = data["labels"]
+        props["labels"] = list(labels) if isinstance(labels, list) else labels
+    return props
+
+
 def _expand_trend(data: dict[str, Any]) -> dict[str, Any]:
     elements, root_kids, doc = _base_doc(data, "trend", "fact")
-    props: dict[str, Any] = {"values": _req_list(data, "values", "trend")}
-    if "labels" in data:
-        props["labels"] = data["labels"]
+    props = _plot_props_from_trend(data, "$", "trend")
     if (unit := _opt_str(data, "unit", "trend")) is not None:
         props["yUnit"] = unit
     elements["plot"] = {"type": "Plot", "props": props}
     root_kids.append("plot")
     _add_footer(elements, root_kids, data, "trend")
-    elements["root"] = {"type": "Stack", "props": {"gap": "md"}, "children": root_kids}
+    elements["root"] = {"type": "Stack", "props": {"surface": "panel"}, "children": root_kids}
     return doc
 
 
-def _parse_list_item(raw: Any, idx: int) -> tuple[dict[str, Any], str]:
+def _check_object_keys(obj: dict[str, Any], allowed: frozenset[str], path: str, label: str) -> None:
+    for key in obj:
+        _check_public_key(key, path, f"on {label}")
+        if key not in allowed:
+            raise IuiError("INVALID_TEMPLATE", f"{path}.{key}", f"Invalid key {key!r} on {label}", f"Allowed: {', '.join(sorted(allowed))}.")
+
+
+def _req_nonempty_str(val: Any, path: str, label: str) -> str:
+    if not isinstance(val, str) or not val.strip():
+        raise IuiError("INVALID_TEMPLATE", path, f"{label} must be a non-empty string", f"Pass a non-empty string for {label}.")
+    return val
+
+
+def _list_steps_props(detail: dict[str, Any], dpath: str) -> dict[str, Any]:
+    raw_steps = detail["steps"]
+    if not isinstance(raw_steps, list) or not raw_steps:
+        raise IuiError("INVALID_TEMPLATE", f"{dpath}.steps", "List steps detail requires non-empty 'steps' list", "Provide [{ label, bars? }].")
+    steps: list[dict[str, Any]] = []
+    for idx, raw in enumerate(raw_steps):
+        spath = f"{dpath}.steps[{idx}]"
+        if not isinstance(raw, dict):
+            raise IuiError("INVALID_TEMPLATE", spath, "Each Blueprint step must be an object", "Use { label, bars? }.")
+        _check_object_keys(raw, _LIST_STEP_KEYS, spath, "list Blueprint step")
+        step: dict[str, Any] = {"label": _req_nonempty_str(raw.get("label"), f"{spath}.label", "Blueprint step 'label'")}
+        if "bars" in raw:
+            bars = raw["bars"]
+            if not isinstance(bars, list):
+                raise IuiError("INVALID_TEMPLATE", f"{spath}.bars", "Blueprint step 'bars' must be a list", "Pass a list of finite numbers.")
+            for bidx, bar in enumerate(bars):
+                if not is_real_number(bar):
+                    raise IuiError(
+                        "INVALID_TEMPLATE",
+                        f"{spath}.bars[{bidx}]",
+                        "Blueprint step bar must be a finite number",
+                        "Pass finite numbers (not booleans or strings).",
+                    )
+            step["bars"] = list(bars)
+        steps.append(step)
+    props: dict[str, Any] = {"steps": steps}
+    if "formulas" in detail:
+        formulas = detail["formulas"]
+        if not isinstance(formulas, list):
+            raise IuiError("INVALID_TEMPLATE", f"{dpath}.formulas", "Blueprint 'formulas' must be a list of strings", "Pass a list of non-empty strings.")
+        props["formulas"] = [_req_nonempty_str(line, f"{dpath}.formulas[{idx}]", "Blueprint formula line") for idx, line in enumerate(formulas)]
+    return props
+
+
+def _list_detail_element(raw_detail: Any, dpath: str, row_title: str) -> dict[str, Any]:
+    if isinstance(raw_detail, str):
+        if not raw_detail.strip():
+            raise IuiError("INVALID_TEMPLATE", dpath, "List item requires non-empty string 'detail'", "Provide text or a plot/figure/steps object.")
+        return {"type": "Text", "props": {"variant": "note", "text": raw_detail}}
+    if not isinstance(raw_detail, dict):
+        raise IuiError("INVALID_TEMPLATE", dpath, "List item 'detail' must be a non-empty string or object", "Pass text or {values|figure|steps, ...}.")
+    for key in raw_detail:
+        _check_public_key(key, dpath, "on list item detail")
+    modes = [key for key in _LIST_DETAIL_MODES if key in raw_detail]
+    if len(modes) != 1:
+        if not modes:
+            hint = "Use text, {values, labels?, unit?, title?}, {figure, params?, title?}, or {steps, formulas?}."
+            if "template" in raw_detail:
+                hint = f"Nested templates are not allowed; {hint[0].lower()}{hint[1:]}"
+            raise IuiError("INVALID_TEMPLATE", dpath, "List item detail object must contain exactly one of 'values', 'figure', or 'steps'", hint)
+        raise IuiError("INVALID_TEMPLATE", dpath, f"List item detail mixes modes: {', '.join(modes)}", "Keep exactly one of 'values', 'figure', or 'steps'.")
+    mode = modes[0]
+    el_type, allowed = _LIST_DETAIL_MODES[mode]
+    _check_object_keys(raw_detail, allowed, dpath, f"list {'plot' if mode == 'values' else mode} detail")
+    if mode == "values":
+        props = _plot_props_from_trend(raw_detail, dpath, "list")
+        if "unit" in raw_detail:
+            props["yUnit"] = _req_nonempty_str(raw_detail["unit"], f"{dpath}.unit", "Plot detail 'unit'")
+        props["title"] = _req_nonempty_str(raw_detail["title"], f"{dpath}.title", "Plot detail 'title'") if "title" in raw_detail else row_title
+    elif mode == "figure":
+        props = {"figure": raw_detail["figure"]}
+        if "params" in raw_detail:
+            props["params"] = deepcopy(raw_detail["params"])
+        if "title" in raw_detail:
+            props["title"] = _req_nonempty_str(raw_detail["title"], f"{dpath}.title", "Figure detail 'title'")
+    else:
+        props = _list_steps_props(raw_detail, dpath)
+    PROP_VALIDATORS[el_type](deepcopy(props), dpath, {})
+    return {"type": el_type, "props": props}
+
+
+def _parse_list_item(raw: Any, idx: int) -> tuple[dict[str, Any], dict[str, Any]]:
     ipath = f"$.items[{idx}]"
     if not isinstance(raw, dict):
-        raise IuiError("INVALID_TEMPLATE", ipath, "Each list item must be an object", "Use { title, detail, summary?, group? }.")
-    for key in raw:
-        if not isinstance(key, str) or key.startswith("_") or key not in _LIST_ITEM_KEYS:
-            raise IuiError(
-                "INVALID_TEMPLATE",
-                f"{ipath}.{key}",
-                f"Invalid key {key!r} on list item",
-                f"Allowed: {', '.join(sorted(_LIST_ITEM_KEYS))}.",
-            )
-    for req in ("title", "detail"):
-        val = raw.get(req)
-        if not isinstance(val, str) or not val.strip():
-            raise IuiError("INVALID_TEMPLATE", f"{ipath}.{req}", f"List item requires non-empty string '{req}'", f"Provide '{req}'.")
-    tab: dict[str, Any] = {"id": f"item_{idx}", "label": raw["title"], "child": f"row_{idx}"}
-    for opt in ("summary", "group"):
+        raise IuiError("INVALID_TEMPLATE", ipath, "Each list item must be an object", "Use { title, detail, summary?, group?, provenance?, provenanceKind? }.")
+    _check_object_keys(raw, _LIST_ITEM_KEYS, ipath, "list item")
+    title = _req_nonempty_str(raw.get("title"), f"{ipath}.title", "List item 'title'")
+    tab: dict[str, Any] = {"id": f"item_{idx}", "label": title, "child": f"row_{idx}"}
+    for opt in ("summary", "group", "provenance"):
         if opt in raw:
-            val = raw[opt]
-            if not isinstance(val, str) or not val.strip():
-                raise IuiError("INVALID_TEMPLATE", f"{ipath}.{opt}", f"List item field '{opt}' must be a non-empty string", f"Pass a non-empty string for '{opt}'.")
-            tab[opt] = val
-    return tab, raw["detail"]
+            tab[opt] = _req_nonempty_str(raw[opt], f"{ipath}.{opt}", f"List item field '{opt}'")
+    if "provenanceKind" in raw:
+        kind = raw["provenanceKind"]
+        if not isinstance(kind, str) or kind not in PROVENANCE_KINDS:
+            raise IuiError(
+                "INVALID_PROP",
+                f"{ipath}.provenanceKind",
+                f"Invalid provenanceKind: {kind!r}",
+                f"Use one of: {', '.join(sorted(PROVENANCE_KINDS))}.",
+            )
+        tab["provenanceKind"] = kind
+    return tab, _list_detail_element(raw.get("detail"), f"{ipath}.detail", title)
 
 
 def _expand_list(data: dict[str, Any]) -> dict[str, Any]:
@@ -207,8 +315,8 @@ def _expand_list(data: dict[str, Any]) -> dict[str, Any]:
     raw_items = _req_list(data, "items", "list")
     tabs: list[dict[str, Any]] = []
     for idx, raw in enumerate(raw_items):
-        tab, detail = _parse_list_item(raw, idx)
-        elements[tab["child"]] = {"type": "Text", "props": {"variant": "note", "text": detail}}
+        tab, element = _parse_list_item(raw, idx)
+        elements[tab["child"]] = element
         tabs.append(tab)
     elements["tabs"] = {"type": "Tabs", "props": {"layout": "list", "tabs": tabs}}
     if "provenance" not in data and "provenanceKind" not in data:
@@ -372,7 +480,7 @@ def _expand_simulator(data: dict[str, Any]) -> dict[str, Any]:
         root_kids.append("copy")
 
     _add_footer(elements, root_kids, data, "simulator")
-    elements["root"] = {"type": "Stack", "props": {"direction": "vertical", "gap": "md"}, "children": root_kids}
+    elements["root"] = {"type": "Stack", "props": {"surface": "panel"}, "children": root_kids}
     return doc
 
 

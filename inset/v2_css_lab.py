@@ -80,7 +80,7 @@ LAB_CSS = """\
   .lab-dial.active .lab-digits, .lab-dial:hover .lab-digits { border-bottom-style: solid; border-color: currentColor; }
   .lab-unit { color: var(--ink-secondary); }
   .lab-diagram { display: block; width: 100%; fill: none; stroke-width: 1; user-select: none; -webkit-user-select: none; }
-  .lab-diagram text { font-family: var(--mono); fill: var(--ink-secondary); font-size: 0.75rem; stroke: none; }
+  .lab-diagram text { font-family: var(--sans); fill: var(--ink-secondary); font-size: 0.75rem; stroke: none; }
   .lab-construction { stroke: var(--guide); stroke-dasharray: 2 3; }
   .lab-thin { stroke: var(--guide); }
   .lab-grip { cursor: ew-resize; touch-action: pan-y pinch-zoom; }
@@ -104,6 +104,7 @@ LIST_LAB_CSS = """\
     grid-template-rows: auto 1fr auto;
   }
   .list-page > .lab .lab-head { display: block; padding-block: 10px; line-height: 1; }
+  .list-page > .lab:not(:only-child) { padding: 0; }
   .list-page > .lab .lab-title {
     color: var(--ink);
     font: 500 1rem/1.35 var(--sans);
@@ -151,6 +152,8 @@ EASE_CSS = """\
   .lab-declaration { display: flex; flex-wrap: wrap; align-items: center; color: var(--ink-secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
   .lab-pair { display: inline-flex; align-items: center; flex-wrap: wrap; }
   .lab-code .lab-dial { min-width: max(44px, 5ch); }
+  .lab-pair .lab-dial { justify-content: flex-end; padding-right: 1px; }
+  .lab-fn + .lab-pair { margin-inline-start: -1ch; }
   .lab-bezier { height: 282px; }
   .lab-curve { stroke: var(--ink); stroke-width: 1.6; }
   .lab-bezier .lab-grip { touch-action: none; cursor: grab; }
@@ -176,6 +179,7 @@ EASE_CSS = """\
   }
   @container drawing (max-width: 307px) {
     .lab-fn { flex-basis: 100%; text-align: center; }
+    .lab-fn + .lab-pair { margin-inline-start: 0; }
   }
 """
 
@@ -183,7 +187,7 @@ SPRING_CSS = """\
   .lab-mechanism { display: grid; align-items: center; min-height: 206px; }
   .lab-engine { height: 206px; grid-area: 1 / 1; }
   .lab-settings { grid-area: 1 / 1; justify-self: start; padding-left: 4%; z-index: 1; }
-  .lab-setting { display: flex; align-items: center; gap: 1ch; }
+  .lab-setting { display: flex; align-items: center; gap: 1ch; font-family: var(--sans); }
   .lab-setting-label { width: 10ch; color: var(--ink); }
   .lab-setting .lab-digits { min-width: 3ch; text-align: right; }
   .lab-weight { cursor: grab; touch-action: none; }
@@ -211,7 +215,7 @@ RADII_CSS = """\
   .lab-rim { fill: color-mix(in srgb, var(--ink) 12%, transparent); stroke: var(--guide); }
   .lab-corners { stroke: var(--focus-ink); stroke-width: 2; stroke-linecap: round; }
   .lab-ray { stroke: var(--guide); stroke-dasharray: 2 3; }
-  .lab-nested .lab-inner-label { font-size: min(1rem, 5cqi); fill: var(--ink); }
+  .lab-nested .lab-inner-label { font-size: min(0.875rem, 5cqi); }
   .lab-nested .lab-point { r: 5px; stroke: var(--background); stroke-width: 2px; fill: var(--focus-ink); }
   .lab-nested .lab-ring { r: 10px; }
   .lab[data-active="outer"] [data-handle="outer"] .lab-ring,

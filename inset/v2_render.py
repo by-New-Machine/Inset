@@ -31,6 +31,8 @@ def _features(spec: dict[str, Any]) -> set[str]:
     for element in spec["elements"].values():
         kind = element["type"]
         props = element["props"]
+        if kind == "Slider" or (kind == "Plot" and len(props.get("values", [])) > 1):
+            features.add("Stepper")
         if kind == "Table" and props.get("filterable"):
             features.add("Search")
         if kind == "Tabs" and props.get("layout") == "list":

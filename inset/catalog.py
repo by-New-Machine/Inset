@@ -25,8 +25,8 @@ CATALOG: dict[str, ComponentSpec] = {
     ),
     "Stack": ComponentSpec(
         "Stack", "layout",
-        "Stack(direction?:vertical|horizontal, gap?:sm|md|lg, align?:start|center|end|between, wrap?:bool) [children]",
-        frozenset({"direction", "gap", "align", "wrap"}),
+        "Stack(direction?:vertical|horizontal, gap?:sm|md|lg, align?:start|center|end|between, wrap?:bool, surface?:panel) [children]",
+        frozenset({"direction", "gap", "align", "wrap", "surface"}),
         True,
     ),
     "Grid": ComponentSpec(
@@ -75,7 +75,7 @@ CATALOG: dict[str, ComponentSpec] = {
     # Data & Reactive Readouts
     "Metric": ComponentSpec(
         "Metric", "data",
-        "Metric(label, value?|formula?, unit?, unitForms?:[one,other]|[one,few,many], precision?, accent?:bool, accentWhen?:formula)",
+        "Metric(label?, value?|formula?, unit?, unitForms?:[one,other]|[one,few,many], precision?, accent?:bool, accentWhen?:formula)",
         frozenset({"label", "value", "formula", "unit", "unitForms", "precision", "accent", "accentWhen"}),
     ),
     "FormulaValue": ComponentSpec(

@@ -25,6 +25,40 @@ EXAMPLES = ROOT / "examples"
 
 
 class ExampleTests(unittest.TestCase):
+    def test_composition_in_readme_renders_and_reuses_builders(self) -> None:
+        instructions = (ROOT / "README.md").read_text(encoding="utf-8")
+        spec = json.loads(instructions.split("```json\n", 1)[1].split("```", 1)[0])
+        page = build_html(spec)
+        self.assertIn("function buildSlider(", page)
+        self.assertNotIn("function buildPlot(", page)
+        spec["elements"]["panel"]["children"].append("history")
+        spec["elements"]["history"] = {
+            "type": "Tabs", "props": {"layout": "list", "tabs": [
+                {"id": tab, "label": tab, "child": tab} for tab in ("intro", "first", "second")
+            ]},
+        }
+        spec["elements"]["intro"] = {"type": "Blueprint", "props": {"figure": "radii"}}
+        for key in ("first", "second"):
+            spec["elements"][key] = {"type": "Plot", "props": {"values": [30, 25]}}
+        mixed = build_html(spec)
+        for name in ("buildPlot", "buildSlider", "stepper", "radiiEquation"):
+            self.assertEqual(mixed.count(f"function {name}("), 1)
+        for name in ("playback", "timingCurve", "buildTable"):
+            self.assertNotIn(f"function {name}(", mixed)
+
+    def test_surface_is_part_of_stack_and_requires_an_explicit_value(self) -> None:
+        props = {"surface": "panel"}
+        spec = {"version": 2, "root": "s", "elements": {
+            "s": {"type": "Stack", "props": props, "children": ["m"]},
+            "m": {"type": "Metric", "props": {"value": 500, "unit": " MB"}},
+        }}
+        self.assertEqual(validate_spec(spec)["elements"]["s"]["props"]["surface"], "panel")
+        for bad in ("white", False, {}):
+            props["surface"] = bad
+            with self.assertRaises(IuiError) as err:
+                validate_spec(spec)
+            self.assertEqual(err.exception.path, "$.elements.s.props.surface")
+
     def test_validation_and_rendering_preserve_nested_inputs(self) -> None:
         template = json.loads((EXAMPLES / "audit.json").read_text(encoding="utf-8"))
         template["coverage"] = [{"label": "Score", "formula": "1 + 2"}]

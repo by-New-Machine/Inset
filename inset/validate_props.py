@@ -117,6 +117,7 @@ def _v_topbar(p: dict[str, Any], path: str, _ctx: dict[str, Any]) -> None:
 
 def _v_stack(p: dict[str, Any], path: str, _ctx: dict[str, Any]) -> None:
     _check_enum(p, "direction", STACK_DIRS, path)
+    _check_enum(p, "surface", frozenset({"panel"}), path)
     _check_enum(p, "gap", GAPS, path)
     _check_enum(p, "align", ALIGNS, path)
     if "wrap" in p and not isinstance(p["wrap"], bool):
