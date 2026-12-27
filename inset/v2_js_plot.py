@@ -284,7 +284,7 @@ JS_PLOT = """\
     }
     reserveReadout();
 
-    const padT = 12, padB = 34;
+    const padT = 12, padB = 34, tickGap = 8;
     const tickWidth = Math.max(...yTicks.map(y => plotWidth(fmt(y)))) + 12;
     let W = 360, H = 190, padL = 36, padR = 12;
     const xLabels = [];
@@ -338,7 +338,12 @@ JS_PLOT = """\
     }
 
     function tickBox(x, text) {
-      const caption = fitCaption(text, W * (xMin === xMax ? 0.9 : 0.45));
+      // Two centred labels need one full width between markers. If one is
+      // clamped to the edge, reserve its full width plus half of the other.
+      const span = W - padL - padR - tickGap;
+      const toEdge = W - Math.max(padL, padR) - tickGap;
+      const limit = xMin === xMax ? W * 0.9 : Math.min(W * 0.45, span, toEdge / 1.5);
+      const caption = fitCaption(text, limit);
       const w = plotWidth(caption);
       const center = Math.max(w / 2, Math.min(W - w / 2, sx(x)));
       return { caption, center, left: center - w / 2, right: center + w / 2 };
@@ -346,7 +351,7 @@ JS_PLOT = """\
 
     function tickStep(width) {
       const pitch = width / Math.max(1, values.length - 1);
-      const fitAll = values.length <= 12 && values.every((_, i) => plotWidth(tick(i)) + 8 <= pitch);
+      const fitAll = values.length <= 12 && values.every((_, i) => plotWidth(tick(i)) + tickGap <= pitch);
       const slots = Math.max(2, Math.min(6, Math.floor(width / 100)));
       return fitAll ? 1 : Math.max(1, Math.round(xMax / slots));
     }
@@ -358,7 +363,7 @@ JS_PLOT = """\
         const dates = [];
         for (let x = xMax; x >= 0; x -= step) dates.push(x);
         const boxes = dates.map(x => tickBox(x, tick(x)));
-        if (boxes.every((box, i) => !i || box.right + 8 <= boxes[i - 1].left)) return dates.reverse();
+        if (boxes.every((box, i) => !i || box.right + tickGap <= boxes[i - 1].left)) return dates.reverse();
       }
       return [xMax];
     }
@@ -371,7 +376,7 @@ JS_PLOT = """\
       xLabels.length = 0;
       for (const x of positions) {
         const box = tickBox(x, tick(x));
-        if (box.left < right + 8 || (x !== xMax && box.right + 8 > last.left)) continue;
+        if (box.left < right + tickGap || (x !== xMax && box.right + tickGap > last.left)) continue;
         box.el = axisText(box.center, H - 8, "middle", box.caption);
         xLabels.push(box);
         right = box.right;
@@ -396,7 +401,7 @@ JS_PLOT = """\
       activeLabel.setAttribute("text-anchor", "middle");
       activeLabel.setAttribute("x", box.center);
       for (const item of xLabels) {
-        item.el.style.visibility = item.right + 8 < box.left || item.left > box.right + 8 ? "" : "hidden";
+        item.el.style.visibility = item.right + tickGap <= box.left || item.left >= box.right + tickGap ? "" : "hidden";
       }
     }
 

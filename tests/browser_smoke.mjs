@@ -230,7 +230,14 @@ async function readPlots() {
   series.style.display = "none";
   series.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse", clientX: 0 }));
   series.style.display = "";
-  const labels = [...precise.querySelectorAll("text")].map(el => el.textContent.replaceAll(/\s/g, ""));
+  const visibleTicks = () => [...precise.querySelectorAll("text")].filter(el => el.style.visibility !== "hidden");
+  const labels = visibleTicks().map(el => el.textContent.replaceAll(/\s/g, ""));
+  precise.style.width = "232px";
+  await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+  const axisWidth = precise.viewBox.baseVal.width;
+  const leftTick = visibleTicks().find(el => el.textContent === "До");
+  const rightTick = precise.querySelector(".plot-tick");
+  const tickGap = leftTick && rightTick.getBoundingClientRect().left - leftTick.getBoundingClientRect().right;
   const from = precise.getBoundingClientRect().left;
   precise.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse", clientX: from + 1 }));
   const hover = read(precise);
@@ -245,7 +252,7 @@ async function readPlots() {
   key(free, "End");
   return {
     cursor, dependent, partialStep, end: free.getAttribute("aria-valuenow"),
-    labels, hover, resized, next: read(precise), startGap: read(startGap),
+    labels, axisWidth, tickGap, hover, resized, next: read(precise), startGap: read(startGap),
     initial, sliderStart, sliderNext, explicitPrecision, fraction, changedScale, gap, poleX: pole.getAttribute("aria-valuenow"), shift,
     latest, negative, missing, zero, first, last: read(series), matchesAmount, gaps,
     unchanged: path === series.querySelector(".plot-line") && path.getAttribute("d") === before,
@@ -442,6 +449,8 @@ async function checkPlots(evalExpr) {
   assert.equal(plot.badCoords, false);
   assert.ok(plot.labels.includes("999999999,123456") && plot.labels.includes("999999999,123457"), "both y ticks should stay visible");
   assert.ok(plot.labels.includes("До"), "long final label must not suppress the first tick");
+  assert.equal(plot.axisWidth, 232, "measure the redrawn axis, not the previous wider layout");
+  assert.ok(plot.tickGap >= 8, "wide y ticks must leave room for both x labels at 232px, gap " + plot.tickGap);
   assert.match(plot.hover, /До.*Исходное значение/);
   assert.equal(plot.resized, plot.hover);
   assert.match(plot.next, /последняя подпись.*\+0,000001 п\. п\./);
