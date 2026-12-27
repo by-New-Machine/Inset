@@ -67,6 +67,9 @@ SLIDER_CSS = """\
   .trk[data-dragging="true"] { cursor: grabbing; }
   .trk-rail { position: relative; width: 100%; height: 4px; border-radius: 2px; background: var(--cell-off); overflow: hidden; }
   .trk-fill { position: absolute; inset: 0; background: var(--blue); transform-origin: 0 50%; }
+  @media (prefers-reduced-motion: no-preference) {
+    .trk.gliding :is(.trk-fill, .trk-thumb-wrap) { transition: transform 200ms var(--glide); }
+  }
   .trk-thumb-wrap {
     position: absolute;
     top: 50%;
@@ -86,7 +89,7 @@ SLIDER_CSS = """\
     box-shadow: 0 1px 5px #0006;
     transition: transform 120ms var(--ease-out);
   }
-  .trk[data-dragging="true"] .trk-thumb { transition: none; transform: scale(1.1); }
+  .trk[data-dragging="true"] .trk-thumb { transform: scale(1.08); }
   .trk-thumb::before {
     content: "";
     position: absolute;

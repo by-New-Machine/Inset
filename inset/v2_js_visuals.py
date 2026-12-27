@@ -268,17 +268,7 @@ JS_VISUALS = {
     grid.setAttribute("aria-label", uiText("Этапы", "Steps"));
     wrap.append(glider, grid);
 
-    const gx = createSpring(0, 0.30, 1.0);
-    const gy = createSpring(0, 0.30, 1.0);
-    springTargets.push({
-      step(dt) {
-        const mx = stepSpring(gx, dt, reducedMotion);
-        const my = stepSpring(gy, dt, reducedMotion);
-        glider.style.transform = `translate3d(${gx.val.toFixed(2)}px, ${gy.val.toFixed(2)}px, 0)`;
-        return mx || my;
-      }
-    });
-
+    const highlight = selectionIndicator(grid, glider);
     const btns = nodes.map((n, i) => {
       const b = document.createElement("button");
       b.type = "button";
@@ -305,8 +295,7 @@ JS_VISUALS = {
       }
       b.addEventListener("click", e => {
         state[bind] = n.id;
-        syncGlider(e.detail === 0);
-        notify();
+        notify(e.detail !== 0);
       });
       grid.appendChild(b);
       return b;
@@ -318,33 +307,13 @@ JS_VISUALS = {
       if (next >= 0) {
         e.preventDefault();
         state[bind] = btns[next].dataset.nodeId;
-        syncGlider(true);
         notify();
         btns[next].focus();
       }
     });
 
-    let lastW = 0, lastH = 0;
-    function syncGlider(snap) {
-      const activeBtn = btns.find(b => b.dataset.nodeId === String(state[bind])) || btns[0];
-      if (!activeBtn || !activeBtn.offsetWidth) return;
-      if (activeBtn.offsetWidth !== lastW) { lastW = activeBtn.offsetWidth; glider.style.width = lastW + "px"; }
-      if (activeBtn.offsetHeight !== lastH) { lastH = activeBtn.offsetHeight; glider.style.height = lastH + "px"; }
-      gx.target = activeBtn.offsetLeft;
-      gy.target = activeBtn.offsetTop;
-      if (snap || reducedMotion) {
-        snapSpring(gx, gx.target);
-        snapSpring(gy, gy.target);
-        glider.style.transform = `translate3d(${gx.val.toFixed(2)}px, ${gy.val.toFixed(2)}px, 0)`;
-      } else {
-        driveSprings();
-      }
-      glider.classList.add("ready");
-    }
-
-    let lastActiveId = null;
-    if ("ResizeObserver" in window) new ResizeObserver(() => syncGlider(true)).observe(grid);
-    subscribers.push(() => {
+    let lastActiveId;
+    subscribers.push((_, animate) => {
       const curId = String(state[bind]);
       const stop = btns.find(b => b.dataset.nodeId === curId) || btns[0];
       btns.forEach(b => {
@@ -355,14 +324,42 @@ JS_VISUALS = {
       });
       if (curId !== lastActiveId) {
         lastActiveId = curId;
-        syncGlider(false);
+        highlight(stop, animate);
       }
     });
-    requestAnimationFrame(() => syncGlider(true));
     return wrap;
   }
 """,
     "PixelGrid": """\
+  function gridBitmapClass(value) {
+    const lv = Number(value || 0);
+    if (lv >= 3) return "heat-cell lv3";
+    if (lv === 2) return "heat-cell lv2";
+    if (lv === 1) return "heat-cell lv1";
+    return "heat-cell";
+  }
+
+  function gridCellClass(index, lit, peak, peakStart) {
+    if (index >= lit) return "heat-cell";
+    return peak && index >= peakStart ? "heat-cell peak" : "heat-cell on";
+  }
+
+  function gridReadout(rawPct, pct, peak, p) {
+    if (peak && p.peakLabel) return p.peakLabel;
+    return Number.isFinite(rawPct) ? `${Math.round(pct)}${p.unit || "%"}` : "—";
+  }
+
+  function paintSaturationGrid(rects, readEl, p, env, cols) {
+    const total = rects.length;
+    const rawPct = p._valueAst !== undefined ? evalAst(p._valueAst, env) : 0;
+    const pct = Number.isFinite(rawPct) ? rawPct : 0;
+    const peak = p._peakAst !== undefined ? Boolean(evalAst(p._peakAst, env)) : false;
+    const lit = Math.max(0, Math.min(total, Math.round((pct / 100) * total)));
+    const peakStart = total - cols;
+    rects.forEach((rc, i) => rc.setAttribute("class", gridCellClass(i, lit, peak, peakStart)));
+    if (readEl) readEl.textContent = gridReadout(rawPct, pct, peak, p);
+  }
+
   function buildPixelGrid(p) {
     const cols = Number(p.cols), rows = Number(p.rows);
     const total = cols * rows;
@@ -400,31 +397,133 @@ JS_VISUALS = {
 
     if (p.mode === "bitmap" && Array.isArray(p.cells)) {
       const flat = p.cells.flat();
-      rects.forEach((rc, i) => {
-        const lv = Number(flat[i] || 0);
-        rc.setAttribute("class", lv >= 3 ? "heat-cell lv3" : lv === 2 ? "heat-cell lv2" : lv === 1 ? "heat-cell lv1" : "heat-cell");
-      });
+      rects.forEach((rc, i) => rc.setAttribute("class", gridBitmapClass(flat[i])));
     } else {
-      subscribers.push(env => {
-        const rawPct = p._valueAst !== undefined ? evalAst(p._valueAst, env) : 0;
-        const pct = Number.isFinite(rawPct) ? rawPct : 0;
-        const peak = p._peakAst !== undefined ? Boolean(evalAst(p._peakAst, env)) : false;
-        const lit = Math.max(0, Math.min(total, Math.round((pct / 100) * total)));
-        const peakStart = total - cols;
-        rects.forEach((rc, i) => {
-          if (i >= lit) rc.setAttribute("class", "heat-cell");
-          else if (peak && i >= peakStart) rc.setAttribute("class", "heat-cell peak");
-          else rc.setAttribute("class", "heat-cell on");
-        });
-        if (readEl) {
-          readEl.textContent = peak && p.peakLabel ? p.peakLabel : (Number.isFinite(rawPct) ? `${Math.round(pct)}${p.unit || "%"}` : "—");
-        }
-      });
+      subscribers.push(env => paintSaturationGrid(rects, readEl, p, env, cols));
     }
     return block;
   }
 """,
     "PixelCanvas": """\
+  const PIXEL_PAL = {
+    dim: [237, 237, 235, 36], mid: [237, 237, 235, 96],
+    blue: [26, 140, 255, 255], blueMid: [26, 140, 255, 165], blueSoft: [26, 140, 255, 78],
+  };
+
+  function pixelRect(img, x, y, w, h, rgba) {
+    const x0 = Math.max(0, x), x1 = Math.min(img.width, x + w);
+    const y0 = Math.max(0, y), y1 = Math.min(img.height, y + h);
+    const { data, width } = img;
+    for (let py = y0; py < y1; py++) {
+      for (let px = x0; px < x1; px++) {
+        const o = (py * width + px) * 4;
+        data[o] = rgba[0]; data[o + 1] = rgba[1]; data[o + 2] = rgba[2]; data[o + 3] = rgba[3];
+      }
+    }
+  }
+
+  function drawPixelQueue(img, flowPos, focus) {
+    const slots = Math.max(8, Math.floor((img.width - 8) / 6));
+    const fillCount = Math.max(1, Math.min(slots, Math.round(slots * Math.max(0.1, Math.min(1, focus)))));
+    const pulse = Math.floor(flowPos / 4) % slots;
+    for (let s = 0; s < slots; s++) {
+      const col = s === pulse ? PIXEL_PAL.blue : s < fillCount ? PIXEL_PAL.blueMid : PIXEL_PAL.dim;
+      pixelRect(img, 4 + s * 6, 2, 4, img.height - 4, col);
+    }
+  }
+
+  function memoryCellColor(colIndex, cursor) {
+    if (colIndex === cursor) return PIXEL_PAL.blue;
+    const hash = ((colIndex * 2654435761) >>> 28) & 3;
+    if (hash === 3) return PIXEL_PAL.blueSoft;
+    return hash === 2 ? PIXEL_PAL.mid : PIXEL_PAL.dim;
+  }
+
+  function drawPixelMemory(img, flowPos) {
+    const cols = Math.max(12, Math.floor((img.width - 8) / 4));
+    const midY = Math.floor(img.height / 2);
+    const cursor = Math.floor(flowPos * 0.6) % cols;
+    for (let c = 0; c < cols; c++) {
+      const col = memoryCellColor(c, cursor);
+      const x = 4 + c * 4;
+      pixelRect(img, x, 1, 2, midY - 1, col);
+      pixelRect(img, x, midY + 1, 2, img.height - midY - 2, col);
+    }
+  }
+
+  function drawPacket(img, i, span, flowPos) {
+    const raw = Math.floor((i * (span / 8) + flowPos * 1.4) % span);
+    const fwd = i % 2 === 0;
+    const lane = fwd ? 2 : Math.max(2, img.height - 4);
+    const px = fwd ? 4 + raw : img.width - 5 - raw;
+    pixelRect(img, px, lane, 1, 2, fwd ? PIXEL_PAL.blue : PIXEL_PAL.mid);
+    pixelRect(img, fwd ? px - 2 : px + 1, lane, 2, 2, PIXEL_PAL.blueSoft);
+  }
+
+  function drawPixelPackets(img, flowPos) {
+    const midY = Math.floor(img.height / 2);
+    const span = Math.max(24, img.width - 8);
+    for (let x = 4; x < img.width - 4; x += 2) pixelRect(img, x, midY, 1, 1, PIXEL_PAL.dim);
+    for (let i = 0; i < 8; i++) drawPacket(img, i, span, flowPos);
+  }
+
+  function drawFlowRail(img, focusX, midY) {
+    for (let x = 4; x < img.width - 4; x++) {
+      if ((x & 3) < 2) pixelRect(img, x, midY, 1, 1, Math.abs(x - focusX) < 14 ? PIXEL_PAL.blueSoft : PIXEL_PAL.dim);
+    }
+  }
+
+  function drawFlowStop(img, stop, focusX, midY) {
+    const cx = Math.round(img.width * Number(stop));
+    const col = Math.abs(cx - focusX) < 5 ? PIXEL_PAL.blue : PIXEL_PAL.mid;
+    pixelRect(img, cx - 2, midY - 2, 5, 1, col);
+    pixelRect(img, cx - 2, midY + 2, 5, 1, col);
+    pixelRect(img, cx - 2, midY - 1, 1, 3, col);
+    pixelRect(img, cx + 2, midY - 1, 1, 3, col);
+  }
+
+  function drawFlowPulse(img, i, span, flowPos, focusX, nearSpan) {
+    const even = i % 2 === 0;
+    const lane = even ? 2 : Math.max(2, img.height - 3);
+    const px = 4 + Math.floor((i * (span / 6) + flowPos * (even ? 1 : 0.78)) % span);
+    if (Math.abs(px - focusX) < nearSpan) {
+      pixelRect(img, px, lane, 1, 2, PIXEL_PAL.blue);
+      pixelRect(img, px - 2, lane, 2, 2, PIXEL_PAL.blueMid);
+      pixelRect(img, px - 4, lane, 2, 2, PIXEL_PAL.blueSoft);
+      return;
+    }
+    pixelRect(img, px, lane, 1, 2, PIXEL_PAL.mid);
+    pixelRect(img, px - 4, lane, 4, 2, PIXEL_PAL.dim);
+  }
+
+  function drawPixelFlow(img, flowPos, focus, stops) {
+    const focusX = Math.round(img.width * focus);
+    const midY = Math.floor(img.height / 2);
+    const span = Math.max(24, img.width - 8);
+    const nearSpan = Math.round(img.width * 0.13);
+    drawFlowRail(img, focusX, midY);
+    stops.forEach(f => drawFlowStop(img, f, focusX, midY));
+    for (let i = 0; i < 6; i++) drawFlowPulse(img, i, span, flowPos, focusX, nearSpan);
+  }
+
+  const PIXEL_PAINTERS = {
+    queue: drawPixelQueue,
+    memory: drawPixelMemory,
+    packets: drawPixelPackets,
+  };
+
+  function nextPixelRate(ast, env, current) {
+    if (ast === undefined) return current;
+    const rv = evalAst(ast, env);
+    return Number.isFinite(rv) ? Math.max(0.2, Math.min(4.0, rv)) : current;
+  }
+
+  function pixelFocusValue(p, state) {
+    if (!p.focusBind || !p.focusMap) return null;
+    const key = String(state[p.focusBind] ?? "");
+    return Object.prototype.hasOwnProperty.call(p.focusMap, key) ? Number(p.focusMap[key]) : null;
+  }
+
   function buildPixelCanvas(p) {
     const wrap = document.createElement("div");
     wrap.className = "pixel-strip-wrap";
@@ -440,12 +539,13 @@ JS_VISUALS = {
     let img = ctx.createImageData(W, H);
     wrap.appendChild(canvas);
 
-    let paused = reducedMotion;
+    let paused = false;
+    let updateButton = () => {};
     let visible = true;
     let flowPos = 22;
     let raf = 0;
-    let lastTs = 0;
-    const focusSpring = createSpring(0.125, 0.34, 1.0);
+    let lastTs = null;
+    let focus = 0.125, focusTarget = focus;
 
     const cap = document.createElement("div");
     cap.className = "strip-caption";
@@ -458,121 +558,67 @@ JS_VISUALS = {
       btn.type = "button";
       btn.className = "mini-btn";
       const sPause = document.createElement("span");
-      sPause.className = "dual-slot" + (paused ? " off" : "");
+      sPause.className = "dual-slot";
       sPause.textContent = uiText("Пауза", "pause");
       const sPlay = document.createElement("span");
-      sPlay.className = "dual-slot" + (paused ? "" : " off");
-      sPlay.textContent = uiText("Запустить", "play");
+      sPlay.className = "dual-slot";
       btn.append(sPause, sPlay);
+      updateButton = () => {
+        sPlay.textContent = motionPref.matches ? uiText("По шагам", "step") : uiText("Запустить", "play");
+        const stopped = paused || motionPref.matches;
+        sPause.classList.toggle("off", stopped);
+        sPlay.classList.toggle("off", !stopped);
+      };
+      updateButton();
       btn.addEventListener("click", () => {
+        if (motionPref.matches) {
+          advance(0.25);
+          return;
+        }
         paused = !paused;
-        sPause.classList.toggle("off", paused);
-        sPlay.classList.toggle("off", !paused);
-        if (!paused && visible && !document.hidden) schedule();
-        else draw();
+        updateButton();
+        schedule();
       });
       cap.appendChild(btn);
     }
     wrap.appendChild(cap);
 
-    const pal = {
-      dim: [237, 237, 235, 36], mid: [237, 237, 235, 96],
-      blue: [26, 140, 255, 255], blueMid: [26, 140, 255, 165], blueSoft: [26, 140, 255, 78],
-    };
-
-    function setPx(x, y, rgba) {
-      if (x < 0 || x >= W || y < 0 || y >= H) return;
-      const o = (y * W + x) * 4;
-      img.data[o] = rgba[0]; img.data[o + 1] = rgba[1]; img.data[o + 2] = rgba[2]; img.data[o + 3] = rgba[3];
-    }
-
     let rateScale = 1.0;
     const preset = p.preset || "flow";
+    const painter = Object.prototype.hasOwnProperty.call(PIXEL_PAINTERS, preset) ? PIXEL_PAINTERS[preset] : drawPixelFlow;
+    const focusStops = p.focusMap ? Object.values(p.focusMap) : [0.125, 0.375, 0.625, 0.875];
 
     function draw() {
       img.data.fill(0);
-      const focusX = Math.round(W * focusSpring.val);
-      const midY = Math.floor(H / 2);
-      if (preset === "queue") {
-        const slots = Math.max(8, Math.floor((W - 8) / 6));
-        const fillCount = Math.max(1, Math.min(slots, Math.round(slots * Math.max(0.1, Math.min(1, focusSpring.val)))));
-        for (let s = 0; s < slots; s++) {
-          const sx0 = 4 + s * 6;
-          const active = s < fillCount;
-          const pulse = Math.floor(flowPos / 4) % slots === s;
-          const col = pulse ? pal.blue : active ? pal.blueMid : pal.dim;
-          for (let y = 2; y < H - 2; y++) {
-            for (let dx = 0; dx < 4; dx++) setPx(sx0 + dx, y, col);
-          }
-        }
-      } else if (preset === "memory") {
-        const cols = Math.max(12, Math.floor((W - 8) / 4));
-        const cursor = Math.floor(flowPos * 0.6) % cols;
-        for (let c = 0; c < cols; c++) {
-          const hash = ((c * 2654435761) >>> 28) & 3;
-          const col = c === cursor ? pal.blue : hash === 3 ? pal.blueSoft : hash === 2 ? pal.mid : pal.dim;
-          for (let y = 1; y < H - 1; y++) {
-            if (y !== midY) setPx(4 + c * 4, y, col), setPx(5 + c * 4, y, col);
-          }
-        }
-      } else if (preset === "packets") {
-        const span = Math.max(24, W - 8);
-        for (let x = 4; x < W - 4; x += 2) setPx(x, midY, pal.dim);
-        for (let i = 0; i < 8; i++) {
-          const dir = i % 2 === 0 ? 1 : -1;
-          const lane = dir > 0 ? 2 : Math.max(2, H - 4);
-          const raw = Math.floor((i * (span / 8) + flowPos * 1.4) % span);
-          const px = dir > 0 ? 4 + raw : W - 5 - raw;
-          const col = dir > 0 ? pal.blue : pal.mid;
-          for (let t = 0; t < 3; t++) {
-            setPx(px - dir * t, lane, t === 0 ? col : pal.blueSoft);
-            setPx(px - dir * t, lane + 1, t === 0 ? col : pal.blueSoft);
-          }
-        }
-      } else {
-        for (let x = 4; x < W - 4; x++) {
-          if ((x & 3) < 2) setPx(x, midY, Math.abs(x - focusX) < 14 ? pal.blueSoft : pal.dim);
-        }
-        const stops = p.focusMap ? Object.values(p.focusMap) : [0.125, 0.375, 0.625, 0.875];
-        stops.forEach(f => {
-          const cx = Math.round(W * Number(f));
-          const col = Math.abs(cx - focusX) < 5 ? pal.blue : pal.mid;
-          for (let dy = -2; dy <= 2; dy++) {
-            for (let dx = -2; dx <= 2; dx++) {
-              if (Math.abs(dx) === 2 || Math.abs(dy) === 2) setPx(cx + dx, midY + dy, col);
-            }
-          }
-        });
-        const span = Math.max(24, W - 8);
-        for (let i = 0; i < 6; i++) {
-          const lane = i % 2 === 0 ? 2 : Math.max(2, H - 3);
-          const offset = Math.floor((i * (span / 6) + flowPos * (i % 2 === 0 ? 1 : 0.78)) % span);
-          const px = 4 + offset;
-          const near = Math.abs(px - focusX) < Math.round(W * 0.13);
-          for (let t = 0; t < 5; t++) {
-            const col = near ? (t === 0 ? pal.blue : t < 3 ? pal.blueMid : pal.blueSoft) : (t === 0 ? pal.mid : pal.dim);
-            setPx(px - t, lane, col);
-            setPx(px - t, lane + 1, col);
-          }
-        }
-      }
+      painter(img, flowPos, focus, focusStops);
       ctx.putImageData(img, 0, 0);
     }
 
+    function advance(dt) {
+      flowPos = (flowPos + dt * 18 * rateScale) % 10000;
+      focus += (focusTarget - focus) * (1 - Math.exp(-18 * dt));
+      draw();
+    }
     function step(ts) {
       raf = 0;
-      if (paused || !visible || document.hidden) return;
-      const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
-      lastTs = ts;
-      flowPos = (flowPos + dt * 18 * rateScale) % 10000;
-      draw();
+      if (running()) {
+        // Keep elapsed time across frames. Reset only on pause or when hidden.
+        if (lastTs !== null) advance(Math.min(0.1, Math.max(0, ts - lastTs) / 1000));
+        lastTs = ts;
+      }
       schedule();
     }
+    function running() {
+      return !paused && visible && !document.hidden && !motionPref.matches;
+    }
     function schedule() {
-      if (!raf && !paused && visible && !document.hidden) {
-        lastTs = 0;
-        raf = requestAnimationFrame(step);
-      }
+      if (!running()) {
+        if (raf) cancelAnimationFrame(raf);
+        raf = 0;
+        lastTs = null;
+        focus = focusTarget;
+        draw();
+      } else if (!raf) raf = requestAnimationFrame(step);
     }
 
     if ("ResizeObserver" in window) {
@@ -592,36 +638,23 @@ JS_VISUALS = {
     if ("IntersectionObserver" in window) {
       new IntersectionObserver(entries => {
         visible = entries.some(e => e.isIntersecting);
-        if (visible && !paused && !document.hidden) schedule();
+        schedule();
       }).observe(canvas);
     }
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden && visible && !paused) schedule();
+    document.addEventListener("visibilitychange", schedule);
+    motionPref.addEventListener("change", () => {
+      updateButton();
+      schedule();
     });
 
-    springTargets.push({
-      step(dt) {
-        const m = stepSpring(focusSpring, dt, reducedMotion, 0.001);
-        if (paused) draw();
-        return m;
-      }
-    });
     subscribers.push(env => {
-      if (p._rateAst !== undefined) {
-        const rv = evalAst(p._rateAst, env);
-        if (Number.isFinite(rv)) rateScale = Math.max(0.2, Math.min(4.0, rv));
-      }
-      if (p.focusBind && p.focusMap) {
-        const key = String(state[p.focusBind] ?? "");
-        if (Object.prototype.hasOwnProperty.call(p.focusMap, key)) {
-          focusSpring.target = Number(p.focusMap[key]);
-          if (reducedMotion) {
-            snapSpring(focusSpring, focusSpring.target);
-            draw();
-          } else {
-            driveSprings();
-          }
-        }
+      rateScale = nextPixelRate(p._rateAst, env, rateScale);
+      const nextFocus = pixelFocusValue(p, state);
+      if (nextFocus === null) return;
+      focusTarget = nextFocus;
+      if (!running() || lastTs === null) {
+        focus = focusTarget;
+        draw();
       }
     });
 

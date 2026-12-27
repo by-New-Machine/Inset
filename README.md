@@ -101,6 +101,8 @@ Use `parse_json_strict` for incoming JSON bytes. It accepts UTF-8 input up to 51
 
 For interactive formula plots, a linked slider sets the cursor range and step. Without a slider, dragging selects one of 201 positions across the x axis. Inset checks dependent formulas at those positions before rendering. Gaps in a plotted series are allowed.
 
+Clicking a track or choosing a preset updates the result immediately. You can grab a moving thumb or switch tabs again mid-transition. Keyboard changes take effect without waiting for motion. With reduced motion enabled, diagrams can be advanced one step at a time.
+
 ## Optional Git reports
 
 Run these commands from the Inset checkout. Replace the sample repository or PR number with your own.

@@ -222,6 +222,13 @@ JS_LIST = """\
     const narrow = () => getComputedStyle(back).display !== "none";
     let selected = boundRow() || rows[0], visible = rows, savedTop = 0;
     let tabStop, shown;
+    const feedback = visualFeedback();
+
+    function reveal(node, offset) {
+      const start = { opacity: 0.72 };
+      if (offset) start.transform = `translateX(${offset}px)`;
+      feedback.play(node, [start, { opacity: 1, transform: "none" }], offset ? 160 : 120);
+    }
 
     function setStop(row) {
       if (row === tabStop) return;
@@ -233,6 +240,7 @@ JS_LIST = """\
     function display(row) {
       setStop(row);
       if (shown === row) return;
+      feedback.stop();
       empty.hidden = Boolean(row);
       detail.hidden = !row;
       if (shown) {
@@ -248,6 +256,7 @@ JS_LIST = """\
     }
 
     function search(query) {
+      feedback.stop();
       grid.classList.remove("reading");
       visible = filter(query);
       scroll.scrollTop = 0;
@@ -265,23 +274,30 @@ JS_LIST = """\
       }
     }
 
-    function open(row) {
+    function open(row, animate = false) {
+      const changed = shown !== row;
       choose(row);
       if (document.activeElement === field) row.button.focus({ preventScroll: true });
       savedTop = scroll.scrollTop;
       grid.classList.add("reading");
-      if (narrow()) back.focus({ preventScroll: true });
+      const small = narrow();
+      if (small) back.focus({ preventScroll: true });
+      if (!animate) feedback.stop();
+      else if (small) reveal(detail, 6);
+      else if (changed) reveal(detail, 0);
     }
 
-    function close() {
+    function close(event) {
+      feedback.stop();
       grid.classList.remove("reading");
       scroll.scrollTop = savedTop;
       revealEntry(scroll, selected);
       selected.button.focus({ preventScroll: true });
+      if (event?.detail) reveal(index, -6);
     }
 
     for (const row of rows) {
-      row.button.addEventListener("click", () => open(row));
+      row.button.addEventListener("click", e => open(row, e.detail !== 0));
       row.button.addEventListener("focus", () => setStop(row));
     }
     index.addEventListener("focusin", () => grid.classList.remove("reading"));

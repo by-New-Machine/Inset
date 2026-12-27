@@ -335,6 +335,14 @@ def make_browser_examples() -> dict[str, dict[str, Any]]:
     }
     return {
         "demo.html": make_v2_demo_spec(),
+        "clock.html": {
+            "version": 2, "root": "streams", "lang": "en",
+            "elements": {
+                "streams": {"type": "Stack", "children": ["slow", "fast"]},
+                "slow": {"type": "PixelCanvas", "props": {"preset": "flow"}},
+                "fast": {"type": "PixelCanvas", "props": {"preset": "flow"}},
+            },
+        },
         "extra.html": make_extra_components_spec(),
         "plot-readings.html": plots,
         "drawings.html": drawings,

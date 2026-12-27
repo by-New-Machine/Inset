@@ -37,6 +37,7 @@ V2_CSS_BASE = """\
     --hovered: color-mix(in srgb, var(--ink) 4%, transparent);
     --picked: color-mix(in srgb, var(--ink) 9%, transparent);
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --glide: cubic-bezier(0.25, 0.6, 0.28, 1);
     --control-radius: 10px;
     --inset-radius: calc(var(--control-radius) - 3px);
   }
@@ -210,9 +211,9 @@ _WIDGET_STYLES = (
   }
   .seg-pill {
     position: absolute;
-    top: 2px;
+    top: 0;
     left: 0;
-    height: calc(100% - 4px);
+    transform-origin: 0 0;
     border-radius: var(--inset-radius);
     background: var(--picked);
     pointer-events: none;
@@ -335,6 +336,7 @@ _WIDGET_STYLES = (
   .pipe-wrap { position: relative; isolation: isolate; min-width: 0; container: pipeline / inline-size; }
   .pipe-glider {
     position: absolute;
+    transform-origin: 0 0;
     top: 0;
     left: 0;
     border-radius: var(--control-radius);
@@ -499,8 +501,7 @@ _WIDGET_STYLES = (
   .preset-ink {
     position: absolute;
     left: 0;
-    bottom: 0;
-    width: 1px;
+    top: 0;
     height: 1.5px;
     background: var(--blue);
     transform-origin: 0 50%;
@@ -508,6 +509,7 @@ _WIDGET_STYLES = (
     opacity: 0;
     transition: opacity 120ms var(--ease-out);
   }
+  .preset-ink.ready { opacity: 1; }
   .preset-label { font-size: 0.75rem; letter-spacing: 0.02em; color: var(--ink-secondary); }
   .preset-btn {
     position: relative;
@@ -913,6 +915,9 @@ _WIDGET_STYLES = (
     .split-col, .split-col.right { padding: 0; }
   }
   @media (prefers-reduced-motion: reduce) {
+    .node, .seg-btn, .mini-btn, .toggle-btn, .preset-btn, .flashcard, .trk-thumb, .trk-thumb::before, .step-key svg {
+      transition: none;
+    }
     .node:active, .seg-btn:active, .mini-btn:active, .toggle-btn:active,
     .preset-btn:active, .flashcard:active, .trk[data-dragging="true"] .trk-thumb { transform: none !important; }
   }

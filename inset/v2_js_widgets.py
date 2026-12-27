@@ -9,15 +9,12 @@ JS_WIDGETS_HEAD = """\
   const rootEl = document.getElementById("iui-root");
   const ru = document.documentElement.lang === "ru";
   const uiText = (russian, english) => ru ? russian : english;
-  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const motionPref = window.matchMedia("(prefers-reduced-motion: reduce)");
   const state = hydrateNullProto(spec.state || {});
   const elements = spec.elements || Object.create(null);
   const derivedOrder = spec.derivedOrder || [];
   const subscribers = [];
-  const springTargets = [];
-  const sliderSprings = new Map();
-  let uiRaf = 0;
-  let uiLastTs = 0;
+  const sliderAxes = new Map();
 
   function computeEnv() {
     const env = Object.create(null);
@@ -30,54 +27,9 @@ JS_WIDGETS_HEAD = """\
     return env;
   }
 
-  function notify() {
+  function notify(animate = false) {
     const env = computeEnv();
-    for (const fn of subscribers) fn(env);
-  }
-
-  function driveSprings() {
-    if (!uiRaf) {
-      uiLastTs = performance.now();
-      uiRaf = requestAnimationFrame(tickSprings);
-    }
-  }
-
-  function tickSprings(ts) {
-    uiRaf = 0;
-    const dt = Math.min(0.032, Math.max(0.004, (ts - uiLastTs) / 1000));
-    uiLastTs = ts;
-    let alive = false;
-    let stateChanged = false;
-    for (const item of springTargets) {
-      if (item.step(dt)) alive = true;
-    }
-    for (const [key, entry] of sliderSprings.entries()) {
-      if (!entry.active) continue;
-      const moving = stepSpring(entry.spring, dt, reducedMotion, entry.eps);
-      const snapped = snapSlider(entry.spring.val, entry.min, entry.max, entry.step);
-      entry.visualVal = entry.spring.val;
-      state[key] = snapped;
-      stateChanged = true;
-      if (moving) alive = true;
-      else {
-        entry.active = false;
-        const finalVal = snapSlider(entry.spring.target, entry.min, entry.max, entry.step);
-        entry.visualVal = finalVal;
-        state[key] = finalVal;
-      }
-    }
-    if (stateChanged) notify();
-    if (alive) uiRaf = requestAnimationFrame(tickSprings);
-  }
-
-  function interruptAllSliderSprings(exceptKey = null) {
-    for (const [k, entry] of sliderSprings.entries()) {
-      if (k === exceptKey) continue;
-      entry.active = false;
-      const cur = Number(state[k]) || 0;
-      entry.visualVal = cur;
-      snapSpring(entry.spring, cur);
-    }
+    for (const fn of subscribers) fn(env, animate);
   }
 
   function numberParts(val, precision, unit = "", unitForms = null) {
@@ -122,25 +74,47 @@ JS_WIDGETS_HEAD = """\
     return svg;
   }
 
+  function writeActionTarget(act, value) {
+    if (typeof act.bind === "string" && !FORBIDDEN_KEYS.has(act.bind)) {
+      state[act.bind] = value;
+    } else if (act.path) {
+      setPtr(state, act.path, value);
+    }
+  }
+
+  function toggleActionTarget(act) {
+    if (typeof act.bind === "string" && !FORBIDDEN_KEYS.has(act.bind)) {
+      state[act.bind] = !state[act.bind];
+    } else if (act.path) {
+      setPtr(state, act.path, !getPtr(state, act.path));
+    }
+  }
+
+  function applyPresetValues(values) {
+    for (const k of Object.keys(values)) {
+      if (!FORBIDDEN_KEYS.has(k)) state[k] = values[k];
+    }
+  }
+
   function runAction(act) {
     if (!act) return;
-    if (act.action === "setState") {
-      interruptAllSliderSprings();
-      if (typeof act.bind === "string" && !FORBIDDEN_KEYS.has(act.bind)) state[act.bind] = act.value;
-      else if (act.path) setPtr(state, act.path, act.value);
-      notify();
-    } else if (act.action === "toggleState") {
-      if (typeof act.bind === "string" && !FORBIDDEN_KEYS.has(act.bind)) state[act.bind] = !state[act.bind];
-      else if (act.path) setPtr(state, act.path, !getPtr(state, act.path));
-      notify();
-    } else if (act.action === "applyPreset" && act.values) {
-      interruptAllSliderSprings();
-      for (const k of Object.keys(act.values)) {
-        if (!FORBIDDEN_KEYS.has(k)) state[k] = act.values[k];
-      }
-      notify();
-    } else if (act.action === "copyText") {
-      copyString(String(act.text || ""), () => {});
+    switch (act.action) {
+      case "setState":
+        writeActionTarget(act, act.value);
+        notify();
+        break;
+      case "toggleState":
+        toggleActionTarget(act);
+        notify();
+        break;
+      case "applyPreset":
+        if (!act.values) return;
+        applyPresetValues(act.values);
+        notify();
+        break;
+      case "copyText":
+        copyString(String(act.text || ""), () => {});
+        break;
     }
   }
 
@@ -392,14 +366,19 @@ JS_WIDGETS = {
       wrap.appendChild(row);
       return { def: r, cells, v };
     });
+    function updateMatrixSlot(s, env) {
+      const raw = s.def._ast !== undefined ? evalAst(s.def._ast, env) : Number(s.def.value || 0);
+      const safe = Number.isFinite(raw) ? raw : 0;
+      const n = Math.max(0, Math.min(10, Math.round(safe)));
+      s.cells.forEach((c, i) => c.classList.toggle("on", i < n));
+      if (s.def.text != null) {
+        s.v.textContent = String(s.def.text);
+      } else {
+        s.v.textContent = Number.isFinite(raw) ? `${n}/10` : "—";
+      }
+    }
     subscribers.push(env => {
-      slots.forEach(s => {
-        const raw = s.def._ast !== undefined ? evalAst(s.def._ast, env) : Number(s.def.value || 0);
-        const safe = Number.isFinite(raw) ? raw : 0;
-        const n = Math.max(0, Math.min(10, Math.round(safe)));
-        s.cells.forEach((c, i) => c.classList.toggle("on", i < n));
-        s.v.textContent = s.def.text != null ? String(s.def.text) : (Number.isFinite(raw) ? `${n}/10` : "—");
-      });
+      slots.forEach(s => updateMatrixSlot(s, env));
     });
     return wrap;
   }

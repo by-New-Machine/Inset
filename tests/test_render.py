@@ -480,6 +480,10 @@ for (const c of cases) {
 }
 const st = hydrateNullProto({ "a/b": { "c~d": 42 }, arr: [1, 2] });
 if (getPtr(st, "/a~1b/c~0d") !== 42) throw new Error("RFC6901 unescape failed");
+if (getPtr(st, "/arr/0") !== 1 || getPtr({"01": 9}, "/01") !== 9) throw new Error("Pointer key mismatch");
+for (const seg of ["01", " 1", "1.0", "1e0", "", "-0", "2"]) {
+  if (getPtr(st, "/arr/" + seg) !== undefined) throw new Error("Invalid array read: " + seg);
+}
 for (const bad of ["/__proto__/x", "/arr/length", "/arr/99"]) {
   let threw = false;
   try { setPtr(st, bad, 1); } catch (_) { threw = true; }

@@ -63,6 +63,10 @@ JS_PLOT = """\
     return Array.from({ length: count }, (_, i) => (start + i) * step / FP_SCALE);
   }
 
+  function plotOrigin(label) {
+    return label && label.length <= 18 ? " · " + label : "";
+  }
+
   function plotConfig(p) {
     const values = p.values;
     const yTicks = values ? observationTicks(values) : [p.yMin, p.yMin / 2 + p.yMax / 2, p.yMax];
@@ -71,7 +75,7 @@ JS_PLOT = """\
     const first = p.labels?.[original];
     return {
       values, yTicks, unit,
-      originLabel: first && first.length <= 18 ? " · " + first : "",
+      originLabel: plotOrigin(first),
       interactive: values ? values.length > 1 : Boolean(p.bindX),
       xMin: values ? 0 : p.xMin,
       xMax: values ? values.length - 1 : p.xMax,
@@ -187,8 +191,30 @@ JS_PLOT = """\
     return { note, index: gaps.length === 1 ? values.indexOf(null) : -1 };
   }
 
+  function plotStepper(title, slot, move) {
+    const labels = [
+      plotText("Предыдущий замер", "Previous sample"), plotText("Следующий замер", "Next sample"),
+    ];
+    return stepper(slot, labels.map(label => title ? label + " · " + title : label), move, true);
+  }
+
+  function plotCanvas(p, { interactive, xMin, xMax, yMin, yMax }) {
+    const svg = plotShape("svg", {
+      class: `plot-svg${interactive ? " interactive" : ""}`,
+      role: interactive ? "slider" : "img",
+      "aria-label": p.title || spec.title || plotText("График", "Plot"),
+    });
+    svg.classList.toggle("flat", yMin === yMax);
+    if (interactive) {
+      svg.setAttribute("tabindex", "0");
+      svg.setAttribute("aria-valuemin", String(xMin));
+      svg.setAttribute("aria-valuemax", String(xMax));
+    }
+    return svg;
+  }
+
   function plotSurface(p, cfg, move) {
-    const { interactive, xMin, xMax, yMin, yMax, yTicks } = cfg;
+    const { interactive, yTicks } = cfg;
     const el = plotEl;
     const wrap = el(null, "plot-wrap", "div");
     const meta = el(wrap, "plot-meta", "div");
@@ -201,25 +227,13 @@ JS_PLOT = """\
     const current = el(reading, "plot-value");
     const amount = el(current, "plot-number");
     const suffix = el(current, "plot-unit");
-    const navigate = cfg.values && interactive ? stepper(positionSlot, [
-      plotText("Предыдущий замер", "Previous sample"), plotText("Следующий замер", "Next sample"),
-    ].map(label => p.title ? label + " · " + p.title : label), move, true) : null;
+    const navigate = cfg.values && interactive ? plotStepper(p.title, positionSlot, move) : null;
     if (navigate) reading.appendChild(navigate.group);
     meta.hidden = !p.title && Boolean(navigate);
     const comparison = el(reading, "plot-comparison");
     const change = el(comparison, "plot-change");
     const reference = el(comparison, "plot-reference");
-    const svg = plotShape("svg", {
-      class: `plot-svg${interactive ? " interactive" : ""}`,
-      role: interactive ? "slider" : "img",
-      "aria-label": p.title || spec.title || plotText("График", "Plot"),
-    });
-    svg.classList.toggle("flat", yMin === yMax);
-    if (interactive) {
-      svg.setAttribute("tabindex", "0");
-      svg.setAttribute("aria-valuemin", String(xMin));
-      svg.setAttribute("aria-valuemax", String(xMax));
-    }
+    const svg = plotCanvas(p, cfg);
     wrap.appendChild(svg);
     const gap = showPlotGaps(wrap, cfg.values, p.labels);
     if (gap) {
@@ -311,32 +325,36 @@ JS_PLOT = """\
       }
     }
 
-    function tickBox(x, text) {
-      const limit = W * (xMin === xMax ? 0.9 : 0.45);
-      let caption = text;
-      if (plotWidth(text) > limit) {
-        const chars = Array.from(text);
-        let lo = 1, hi = chars.length;
-        while (lo < hi) {
-          const mid = Math.ceil((lo + hi) / 2);
-          if (plotWidth(chars.slice(0, mid).join("") + "…") <= limit) lo = mid;
-          else hi = mid - 1;
-        }
-        caption = chars.slice(0, lo).join("") + "…";
+    function fitCaption(text, limit) {
+      if (plotWidth(text) <= limit) return text;
+      const chars = Array.from(text);
+      let lo = 1, hi = chars.length;
+      while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2);
+        if (plotWidth(chars.slice(0, mid).join("") + "…") <= limit) lo = mid;
+        else hi = mid - 1;
       }
+      return chars.slice(0, lo).join("") + "…";
+    }
+
+    function tickBox(x, text) {
+      const caption = fitCaption(text, W * (xMin === xMax ? 0.9 : 0.45));
       const w = plotWidth(caption);
       const center = Math.max(w / 2, Math.min(W - w / 2, sx(x)));
       return { caption, center, left: center - w / 2, right: center + w / 2 };
     }
 
-    function tickPositions(width) {
-      if (!values) return [xMin, xMin / 2 + xMax / 2, xMax];
+    function tickStep(width) {
       const pitch = width / Math.max(1, values.length - 1);
       const fitAll = values.length <= 12 && values.every((_, i) => plotWidth(tick(i)) + 8 <= pitch);
       const slots = Math.max(2, Math.min(6, Math.floor(width / 100)));
+      return fitAll ? 1 : Math.max(1, Math.round(xMax / slots));
+    }
+
+    function tickPositions(width) {
+      if (!values) return [xMin, xMin / 2 + xMax / 2, xMax];
       // Widen the interval as a whole instead of dropping a single crowded date.
-      const start = fitAll ? 1 : Math.max(1, Math.round(xMax / slots));
-      for (let step = start; step <= xMax; step++) {
+      for (let step = tickStep(width); step <= xMax; step++) {
         const dates = [];
         for (let x = xMax; x >= 0; x -= step) dates.push(x);
         const boxes = dates.map(x => tickBox(x, tick(x)));
@@ -411,7 +429,7 @@ JS_PLOT = """\
 
     function positionText(x) {
       if (values) return p.labels ? p.labels[x] : `${plotText("Замер ", "Sample ")}${x + 1}${plotText(" из ", " of ")}${values.length}`;
-      const axis = sliderSprings.get(p.bindX);
+      const axis = sliderAxes.get(p.bindX);
       return `${axis?.label || p.xVar} ${tick(x)}`;
     }
 
@@ -502,11 +520,9 @@ JS_PLOT = """\
         show(selected, values[selected]);
         return;
       }
-      interruptAllSliderSprings();
-      const entry = sliderSprings.get(p.bindX);
+      const entry = sliderAxes.get(p.bindX);
       const next = entry ? snapSlider(bounded, entry.min, entry.max, entry.step) : cursorValue(bounded);
       state[p.bindX] = next;
-      if (entry) snapSpring(entry.spring, next);
       notify();
     }
 
@@ -526,7 +542,7 @@ JS_PLOT = """\
         leave: values && (() => show(selected, values[selected])),
         current: () => values ? displayed : Number(state[p.bindX]),
         step: () => {
-          const entry = sliderSprings.get(p.bindX);
+          const entry = sliderAxes.get(p.bindX);
           return values ? 1 : entry ? entry.step : (xMax - xMin) / 20;
         },
       });

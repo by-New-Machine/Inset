@@ -3,6 +3,65 @@
 from __future__ import annotations
 
 JS_CONTROLS = {
+    "Feedback": """\
+  // Only transient visuals are cancellable. The selected value is already final.
+  function visualFeedback() {
+    let effect;
+    function stop() {
+      effect?.cancel();
+      effect = null;
+    }
+    function play(node, frames, duration, curve = "--ease-out") {
+      stop();
+      if (motionPref.matches || !node.animate) return;
+      const easing = getComputedStyle(node).getPropertyValue(curve).trim();
+      effect = node.animate(frames, { duration, easing });
+    }
+    motionPref.addEventListener("change", stop);
+    return { play, stop };
+  }
+""",
+    "Indicator": """\
+  function selectionIndicator(host, mark) {
+    const ink = mark.classList.contains("preset-ink");
+    const feedback = visualFeedback();
+    let current;
+
+    function interpolate(before, x, y, end) {
+      const after = mark.getBoundingClientRect();
+      const dx = before.left - after.left, dy = before.top - after.top;
+      if (!dx && !dy && before.width === after.width && before.height === after.height) return;
+      const from = `translate3d(${x + dx}px, ${y + dy}px, 0) scale(${before.width / after.width}, ${before.height / after.height})`;
+      feedback.play(mark, [{ transform: from }, { transform: end }], 210, "--glide");
+    }
+
+    function position(btn, animate = false) {
+      const wasVisible = current && mark.classList.contains("ready");
+      current = btn;
+      const width = btn?.offsetWidth;
+      if (!width) {
+        feedback.stop();
+        mark.classList.remove("ready");
+        return;
+      }
+      // Measure the in-flight box before cancelling. The endpoint stays correct
+      // on wrap, scroll and resize. Only the transform changes between frames.
+      const before = wasVisible && animate && !motionPref.matches && mark.getBoundingClientRect();
+      feedback.stop();
+      const x = btn.offsetLeft;
+      const y = btn.offsetTop + (ink ? btn.offsetHeight + 1.5 : 0);
+      mark.style.width = width + "px";
+      if (!ink) mark.style.height = btn.offsetHeight + "px";
+      const end = `translate3d(${x}px, ${y}px, 0)`;
+      mark.style.transform = end;
+      mark.classList.add("ready");
+      if (before?.width) interpolate(before, x, y, end);
+    }
+    if ("ResizeObserver" in window) new ResizeObserver(() => position(current)).observe(host);
+    else requestAnimationFrame(() => position(current));
+    return position;
+  }
+""",
     "Stepper": """\
   function stepper(slot, labels, move, arrows = false) {
     const group = document.createElement("span");
@@ -20,8 +79,8 @@ JS_CONTROLS = {
       path.setAttribute("d", paths[i]);
       svg.appendChild(path);
       b.appendChild(svg);
-      b.addEventListener("click", () => {
-        if (b.getAttribute("aria-disabled") !== "true") move(i === 0 ? -1 : 1);
+      b.addEventListener("click", e => {
+        if (b.getAttribute("aria-disabled") !== "true") move(i === 0 ? -1 : 1, e.detail !== 0);
       });
       return b;
     });
@@ -85,37 +144,11 @@ JS_CONTROLS = {
     pill.setAttribute("aria-hidden", "true");
     seg.appendChild(pill);
 
-    const pillX = createSpring(0, 0.22, 1.0);
-    let lastPillW = 0;
-    springTargets.push({
-      step(dt) {
-        const mx = stepSpring(pillX, dt, reducedMotion);
-        pill.style.transform = `translate3d(${pillX.val.toFixed(2)}px, 0, 0)`;
-        return mx;
-      }
-    });
-
+    const highlight = selectionIndicator(seg, pill);
     const btns = [];
     const panels = [];
     const panelHost = document.createElement("div");
     panelHost.className = "iui-stack dir-vertical gap-md";
-
-    function measurePill(snap) {
-      const activeBtn = btns.find(b => b.getAttribute("aria-selected") === "true");
-      if (!activeBtn || !activeBtn.offsetWidth) return;
-      if (activeBtn.offsetWidth !== lastPillW) {
-        lastPillW = activeBtn.offsetWidth;
-        pill.style.width = lastPillW + "px";
-      }
-      pillX.target = activeBtn.offsetLeft;
-      if (snap || reducedMotion) {
-        snapSpring(pillX, pillX.target);
-        pill.style.transform = `translate3d(${pillX.val.toFixed(2)}px, 0, 0)`;
-      } else {
-        driveSprings();
-      }
-      pill.classList.add("ready");
-    }
 
     function titleFor(cur) {
       const heading = String(cur.bracket || "").trim();
@@ -150,7 +183,7 @@ JS_CONTROLS = {
       });
       panels.forEach(pn => pn.classList.toggle("iui-hidden", pn.dataset.tabPanel !== cur.id));
       tabHeading(cur);
-      measurePill(!animate);
+      highlight(btns.find(b => b.dataset.tabId === cur.id), animate);
     }
 
     function selectTab(tabId, animate) {
@@ -200,9 +233,6 @@ JS_CONTROLS = {
     wrap.appendChild(topbar);
     wrap.appendChild(panelHost);
 
-    if ("ResizeObserver" in window) {
-      new ResizeObserver(() => measurePill(true)).observe(seg);
-    }
     const initId = (bind && state[bind]) || tabs[0].id;
     applyTabView(initId, false);
     if (bind) {
@@ -213,7 +243,6 @@ JS_CONTROLS = {
         }
       });
     }
-    requestAnimationFrame(() => measurePill(true));
     return wrap;
   }
 """,
@@ -237,7 +266,7 @@ JS_CONTROLS = {
     const buttons = stepper(valEl, [
       uiText("Уменьшить", "Decrease") + " · " + nm.textContent,
       uiText("Увеличить", "Increase") + " · " + nm.textContent,
-    ], direction => adjust(direction, step));
+    ], (direction, animate) => adjust(direction, step, animate));
     top.append(nm, buttons.group);
 
     const trk = document.createElement("div");
@@ -265,19 +294,8 @@ JS_CONTROLS = {
 
     const THUMB = 18, HALF = THUMB / 2;
     trk.style.setProperty("--thumb", THUMB + "px");
-    const initVal = Number(state[bind]);
-    const entry = {
-      label: nm.textContent,
-      spring: createSpring(initVal, 0.30, 1.0),
-      visualVal: initVal,
-      active: false,
-      min,
-      max,
-      step,
-      eps: Math.max(0.001, (max - min) * 0.0005),
-    };
-    sliderSprings.set(bind, entry);
-
+    sliderAxes.set(bind, { label: nm.textContent, min, max, step });
+    let dragVal = null, rendered;
     let activePtr = null;
     let grabOffset = 0;
     let downX = 0;
@@ -289,105 +307,103 @@ JS_CONTROLS = {
       return w > THUMB ? HALF + ratio * (w - THUMB) : HALF;
     }
 
-    function render() {
-      const snapped = snapSlider(Number(state[bind]), min, max, step);
-      const vis = (activePtr !== null || entry.active) ? entry.visualVal : snapped;
+    function syncValue(snapped) {
       const precision = Number.isInteger(p.precision) ? p.precision : digits(snapped);
       valEl.textContent = formatNum(snapped, precision, unit, "", "", p.unitForms);
       buttons.update(snapped <= min, snapped >= max);
       trk.setAttribute("aria-valuenow", String(snapped));
       trk.setAttribute("aria-valuetext", valEl.textContent);
-      const w = trk.clientWidth;
-      if (w > THUMB) {
-        const cx = centerFor(vis, w);
-        fill.style.transform = `scaleX(${(cx / w).toFixed(4)})`;
-        thumbWrap.style.transform = `translate3d(${cx.toFixed(2)}px, 0, 0)`;
-      } else {
-        const ratio = Math.max(0, Math.min(1, (vis - min) / (max - min)));
-        fill.style.transform = `scaleX(${ratio.toFixed(4)})`;
-        thumbWrap.style.transform = `translate3d(${HALF}px, 0, 0)`;
-      }
-      if (!reducedMotion && squeeze > 0.005) {
-        const sx = (1.1 - squeeze * 0.14).toFixed(3);
-        const sy = (1.1 + squeeze * 0.08).toFixed(3);
-        thumb.style.transform = `scale(${sx}, ${sy})`;
-      } else {
-        thumb.style.transform = "";
-      }
+      rendered = snapped;
     }
 
-    function evalPtr(e, useOffset) {
+    function render(animate = false) {
+      const snapped = snapSlider(Number(state[bind]), min, max, step);
+      const w = trk.clientWidth;
+      const cx = centerFor(dragVal ?? snapped, w);
+      if (rendered !== snapped) syncValue(snapped);
+      trk.classList.toggle("gliding", animate && dragVal === null);
+      fill.style.transform = `scaleX(${(w > THUMB ? cx / w : 0).toFixed(5)})`;
+      thumbWrap.style.transform = `translate3d(${cx.toFixed(2)}px, 0, 0)`;
+      thumb.style.transform = squeeze && !motionPref.matches
+        ? `scale(${1.08 - squeeze * 0.12}, ${1.08 + squeeze * 0.06})` : "";
+    }
+
+    function evalPtr(e) {
       const rect = trk.getBoundingClientRect();
       const travel = rect.width - THUMB;
       if (travel <= 0) return { val: Number(state[bind]), sq: 0 };
-      const rawX = e.clientX - rect.left - (useOffset ? grabOffset : 0) - HALF;
+      const rawX = e.clientX - rect.left - grabOffset - HALF;
       const clamped = Math.max(0, Math.min(travel, rawX));
-      const over = rawX < 0 ? -rawX : rawX > travel ? rawX - travel : 0;
-      const sq = over > 0 ? Math.min(1, rubberband(over, 64, 0.55) / 36) : 0;
+      const sq = Math.min(1, rubberband(rawX - clamped, 64, 0.55) / 36);
       return { val: min + (clamped / travel) * (max - min), sq };
     }
 
-    trk.addEventListener("pointerdown", e => {
-      if (activePtr !== null) return;
+    function drag(value, pressure) {
+      dragVal = value;
+      squeeze = pressure;
+      const snapped = snapSlider(value, min, max, step);
+      if (state[bind] === snapped) render();
+      else {
+        state[bind] = snapped;
+        notify();
+      }
+    }
+
+    function startDrag(e) {
       activePtr = e.pointerId;
       downX = e.clientX;
+      const box = thumbWrap.getBoundingClientRect();
+      const dist = downX - (box.left + box.width / 2);
+      railTapPending = Math.abs(dist) > 14;
+      grabOffset = railTapPending ? 0 : dist;
       trk.dataset.dragging = "true";
-      trk.setPointerCapture(e.pointerId);
-      interruptAllSliderSprings(bind);
-      const rect = trk.getBoundingClientRect();
-      const dist = (e.clientX - rect.left) - centerFor(Number(state[bind]), rect.width);
-      if (Math.abs(dist) <= 14) {
-        grabOffset = dist;
-        railTapPending = false;
-        entry.active = false;
-        snapSpring(entry.spring, Number(state[bind]));
+      if (railTapPending) {
+        state[bind] = snapSlider(evalPtr(e).val, min, max, step);
+        notify(true);
       } else {
-        grabOffset = 0;
-        railTapPending = true;
-        const target = snapSlider(evalPtr(e, false).val, min, max, step);
-        entry.spring.val = Number(state[bind]);
-        entry.spring.target = target;
-        entry.active = true;
-        driveSprings();
+        // Grab the visible thumb, including during a glide. Avoid rounding
+        // a stationary value through pixel coordinates on very fine grids.
+        const moving = thumbWrap.getAnimations().length > 0;
+        drag(moving ? evalPtr(e).val : Number(state[bind]), 0);
       }
+    }
+
+    trk.addEventListener("pointerdown", e => {
+      if (activePtr !== null || !e.isPrimary || e.button !== 0) return;
+      try { trk.setPointerCapture(e.pointerId); } catch { return; }
+      startDrag(e);
     });
 
     trk.addEventListener("pointermove", e => {
       if (e.pointerId !== activePtr) return;
       if (railTapPending && Math.abs(e.clientX - downX) < 3) return;
       railTapPending = false;
-      entry.active = false;
-      const res = evalPtr(e, true);
-      squeeze = res.sq;
-      entry.visualVal = res.val;
-      const snapped = snapSlider(res.val, min, max, step);
-      state[bind] = snapped;
-      snapSpring(entry.spring, snapped);
-      notify();
+      const res = evalPtr(e);
+      drag(res.val, res.sq);
     });
 
-    const endDrag = e => {
+    function endDrag(e) {
       if (e.pointerId !== activePtr) return;
       activePtr = null;
       grabOffset = 0;
       squeeze = 0;
+      dragVal = null;
       delete trk.dataset.dragging;
-      if (!entry.active) {
-        const snapped = snapSlider(Number(state[bind]), min, max, step);
-        entry.visualVal = snapped;
-        state[bind] = snapped;
-        snapSpring(entry.spring, snapped);
-        notify();
-      } else {
-        render();
-      }
-    };
+      if (!railTapPending) render(true);
+    }
     trk.addEventListener("pointerup", endDrag);
     trk.addEventListener("pointercancel", endDrag);
+    trk.addEventListener("lostpointercapture", endDrag);
 
-    function adjust(direction, amount) {
+    function stopGlide() {
+      trk.classList.remove("gliding");
+      for (const node of [thumbWrap, fill]) {
+        for (const effect of node.getAnimations()) effect.cancel();
+      }
+    }
+
+    function adjust(direction, amount, animate = false) {
       if (activePtr !== null) return;
-      interruptAllSliderSprings();
       const current = Number(state[bind]);
       let next = current + direction * amount;
       if (direction < 0 && current === max && amount === step) {
@@ -396,22 +412,31 @@ JS_CONTROLS = {
         next = min + Math.floor((distance - 1) / Math.round(step * FP_SCALE)) * step;
       }
       state[bind] = snapSlider(next, min, max, step);
-      snapSpring(entry.spring, state[bind]);
-      notify();
+      if (!animate && trk.classList.contains("gliding")) stopGlide();
+      notify(animate);
     }
 
+    const keyDirections = new Map([
+      ["ArrowLeft", -1], ["ArrowDown", -1], ["ArrowRight", 1], ["ArrowUp", 1], ["Home", -1], ["End", 1],
+    ]);
     trk.addEventListener("keydown", e => {
-      const amount = keyStep * (e.shiftKey ? 5 : 1);
-      if (e.key === "ArrowLeft" || e.key === "ArrowDown") adjust(-1, amount);
-      else if (e.key === "ArrowRight" || e.key === "ArrowUp") adjust(1, amount);
-      else if (e.key === "Home") adjust(-1, max - min);
-      else if (e.key === "End") adjust(1, max - min);
-      else return;
+      const direction = keyDirections.get(e.key);
+      if (!direction) return;
       e.preventDefault();
+      const boundary = e.key === "Home" || e.key === "End";
+      const amount = keyStep * (e.shiftKey ? 5 : 1);
+      adjust(direction, boundary ? max - min : amount);
     });
 
-    if ("ResizeObserver" in window) new ResizeObserver(render).observe(trk);
-    subscribers.push(render);
+    motionPref.addEventListener("change", () => {
+      if (!motionPref.matches) return;
+      stopGlide();
+      render();
+    });
+    if ("ResizeObserver" in window) new ResizeObserver(() => render()).observe(trk);
+    subscribers.push((_, animate) => {
+      if (rendered !== state[bind] || activePtr !== null) render(animate);
+    });
     return wrap;
   }
 """,
@@ -437,39 +462,7 @@ JS_CONTROLS = {
     pill.setAttribute("aria-hidden", "true");
     seg.appendChild(pill);
 
-    const pillX = createSpring(0, 0.22, 1.0);
-    let lastW = 0;
-    springTargets.push({
-      step(dt) {
-        const mx = stepSpring(pillX, dt, reducedMotion);
-        pill.style.transform = isPreset
-          ? `translate3d(${pillX.val.toFixed(2)}px, 0, 0) scaleX(${Math.max(1, lastW).toFixed(2)})`
-          : `translate3d(${pillX.val.toFixed(2)}px, 0, 0)`;
-        return mx;
-      }
-    });
-
-    function syncPill(snap) {
-      const active = btns.find(item => state[bind] === item.val);
-      if (!active || !active.btn.offsetWidth) {
-        pill.style.opacity = "0";
-        return;
-      }
-      lastW = active.btn.offsetWidth;
-      if (!isPreset) pill.style.width = lastW + "px";
-      pill.style.opacity = "1";
-      pillX.target = active.btn.offsetLeft;
-      if (snap || reducedMotion) {
-        snapSpring(pillX, pillX.target);
-        pill.style.transform = isPreset
-          ? `translate3d(${pillX.val.toFixed(2)}px, 0, 0) scaleX(${Math.max(1, lastW).toFixed(2)})`
-          : `translate3d(${pillX.val.toFixed(2)}px, 0, 0)`;
-      } else {
-        driveSprings();
-      }
-      pill.classList.add("ready");
-    }
-
+    const highlight = selectionIndicator(seg, pill);
     let lastVal = Symbol();
     const btns = opts.map(o => {
       const b = document.createElement("button");
@@ -478,11 +471,8 @@ JS_CONTROLS = {
       b.setAttribute("role", "radio");
       b.textContent = o.label || String(o.value);
       b.addEventListener("click", e => {
-        interruptAllSliderSprings();
         state[bind] = o.value;
-        lastVal = o.value;
-        syncPill(e.detail === 0);
-        notify();
+        notify(e.detail !== 0);
       });
       seg.appendChild(b);
       return { btn: b, val: o.value };
@@ -493,16 +483,12 @@ JS_CONTROLS = {
       const next = choiceIndex(e, idx, btns.length);
       if (next < 0) return;
       e.preventDefault();
-      interruptAllSliderSprings();
       state[bind] = btns[next].val;
-      lastVal = btns[next].val;
-      syncPill(true);
       notify();
       btns[next].btn.focus();
     });
 
-    if ("ResizeObserver" in window) new ResizeObserver(() => syncPill(true)).observe(seg);
-    subscribers.push(() => {
+    subscribers.push((_, animate) => {
       const selected = btns.findIndex(item => state[bind] === item.val);
       btns.forEach((item, index) => {
         const on = index === selected;
@@ -512,10 +498,9 @@ JS_CONTROLS = {
       });
       if (state[bind] !== lastVal) {
         lastVal = state[bind];
-        syncPill(true);
+        highlight(btns[selected]?.btn, animate);
       }
     });
-    requestAnimationFrame(() => syncPill(true));
     wrap.appendChild(seg);
     return wrap;
   }
@@ -565,45 +550,15 @@ JS_CONTROLS = {
     const ink = document.createElement("span");
     ink.className = "preset-ink";
     ink.setAttribute("aria-hidden", "true");
-    const inkX = createSpring(0, 0.22, 1.0);
-    const inkW = createSpring(32, 0.22, 1.0);
-    springTargets.push({
-      step(dt) {
-        const mx = stepSpring(inkX, dt, reducedMotion);
-        const mw = stepSpring(inkW, dt, reducedMotion);
-        ink.style.transform = `translate3d(${inkX.val.toFixed(2)}px, 0, 0) scaleX(${Math.max(1, inkW.val).toFixed(2)})`;
-        return mx || mw;
-      }
-    });
-
-    let springTargetBtn = null;
+    const highlight = selectionIndicator(grp, ink);
     const items = (p.presets || []).map(pr => {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "preset-btn";
       b.textContent = pr.label || pr.id;
       b.addEventListener("click", e => {
-        const animate = e.detail !== 0 && !reducedMotion;
-        const vals = pr.values || Object.create(null);
-        interruptAllSliderSprings();
-        let anySpring = false;
-        for (const k of Object.keys(vals)) {
-          const entry = sliderSprings.get(k);
-          if (animate && entry) {
-            entry.spring.val = Number(state[k]);
-            entry.spring.target = Number(vals[k]);
-            entry.active = true;
-            anySpring = true;
-          } else {
-            state[k] = vals[k];
-            if (entry) { entry.visualVal = Number(vals[k]); snapSpring(entry.spring, Number(vals[k])); }
-          }
-        }
-        springTargetBtn = anySpring ? b : null;
-        items.forEach(it => it.btn.classList.toggle("active", it.btn === b));
-        moveInkTo(b, !animate);
-        if (anySpring) driveSprings();
-        else notify();
+        applyPresetValues(pr.values);
+        notify(e.detail !== 0);
       });
       grp.appendChild(b);
       return { btn: b, values: pr.values || Object.create(null) };
@@ -617,41 +572,18 @@ JS_CONTROLS = {
       bar.appendChild(h);
     }
 
-    function moveInkTo(activeBtn, snap) {
-      if (!activeBtn || !activeBtn.offsetWidth) {
-        ink.style.opacity = "0";
-        return;
+    let selected;
+    subscribers.push((_, animate) => {
+      let active;
+      for (const { btn, values } of items) {
+        const match = Object.keys(values).every(k => state[k] === values[k]);
+        btn.classList.toggle("active", match);
+        btn.setAttribute("aria-pressed", String(match));
+        if (match) active = btn;
       }
-      ink.style.opacity = "1";
-      inkX.target = activeBtn.offsetLeft;
-      inkW.target = activeBtn.offsetWidth;
-      if (snap || reducedMotion) {
-        snapSpring(inkX, inkX.target);
-        snapSpring(inkW, inkW.target);
-        ink.style.transform = `translate3d(${inkX.val.toFixed(2)}px, 0, 0) scaleX(${Math.max(1, inkW.val).toFixed(2)})`;
-      } else {
-        driveSprings();
-      }
-    }
-
-    function syncInk(snap) {
-      const anyActiveSpring = Array.from(sliderSprings.values()).some(e => e.active);
-      if (anyActiveSpring && springTargetBtn) return;
-      springTargetBtn = null;
-      let activeBtn = null;
-      for (const it of items) {
-        const match = Object.keys(it.values).every(k => {
-          const sv = state[k], pv = it.values[k];
-          return typeof sv === "number" && typeof pv === "number" ? Math.abs(sv - pv) < 1e-4 : sv === pv;
-        });
-        it.btn.classList.toggle("active", match);
-        if (match) activeBtn = it.btn;
-      }
-      moveInkTo(activeBtn, snap);
-    }
-
-    if ("ResizeObserver" in window) new ResizeObserver(() => syncInk(true)).observe(grp);
-    subscribers.push(() => syncInk(true));
+      if (selected !== active) highlight(active, animate);
+      selected = active;
+    });
     return bar;
   }
 """,

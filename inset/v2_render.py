@@ -46,6 +46,10 @@ def _features(spec: dict[str, Any]) -> set[str]:
             features.add(kind)
     if features & {"Tabs", "SegmentedControl", "PixelNodes"}:
         features.add("ChoiceKeys")
+    if features & {"Tabs", "SegmentedControl", "PixelNodes", "PresetBar"}:
+        features.add("Indicator")
+    if features & {"Indicator", "List"}:
+        features.add("Feedback")
     return features
 
 

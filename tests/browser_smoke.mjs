@@ -10,6 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { checkMotion, controlClock } from "./browser_motion.mjs";
 
 const CMD_TIMEOUT_MS = 10000;
 const LOAD_TIMEOUT_MS = 10000;
@@ -785,6 +786,10 @@ async function checkFixture(cdp, sessionId, filePath, width, evalExpr) {
     type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1,
   }, sessionId);
   await checkGesture(fixture, evalExpr, mouse);
+  const setMotion = value => cdp.send("Emulation.setEmulatedMedia", { features: [
+    { name: "prefers-reduced-motion", value }, { name: "prefers-color-scheme", value: width === 728 ? "dark" : "light" },
+  ] }, sessionId);
+  await checkMotion(fixture, width, evalExpr, mouse, setMotion);
   if (width === 320 && fixture === "tpl-spring.html") {
     assert.deepEqual(await evalExpr(`(${checkLargeText.toString()})()`), { fits: true, clear: true, separate: true });
   }
@@ -840,6 +845,9 @@ async function auditFile(cdp, filePath) {
 
   try {
     await cdp.send("Page.enable", {}, sessionId);
+    if (path.basename(filePath) === "clock.html") {
+      await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: `(${controlClock.toString()})()` }, sessionId);
+    }
     await cdp.send("Runtime.enable", {}, sessionId);
     await cdp.send("Log.enable", {}, sessionId);
     await cdp.send("Network.enable", {}, sessionId);
