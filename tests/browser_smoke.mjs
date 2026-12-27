@@ -546,6 +546,9 @@ async function checkList(width, evalExpr) {
 function inspectListDetails() {
   const [outer, nested] = document.querySelectorAll(".reader");
   const rows = [...outer.querySelectorAll(":scope > .reader-grid > .list-index .list-row")];
+  const starts = rows.map(row => row.querySelector(".list-label").getBoundingClientRect().left);
+  const aligned = Math.max(...starts) - Math.min(...starts) < 1;
+  const textOnly = !nested.querySelector(".list-row .line-icon");
   const [field, scroll, back, value, plot] = [".tbl-filter", ".list-scroll", ".list-back", ".txt-mono", ".plot-svg"]
     .map(selector => document.querySelector(selector));
   const filter = text => {
@@ -585,7 +588,14 @@ function inspectListDetails() {
   const returned = rows[3].getBoundingClientRect();
   const visible = returned.top >= bounds.top - 1 && returned.bottom <= bounds.bottom + 1;
   const reset = value.textContent === "Three" && rows[3].getAttribute("aria-current") === "true";
-  return { nestedHere, linked, same, untouched, mounted, reset, oneStop, current, restoredVisible, visible, described };
+  rows[1].click();
+  const panel = outer.querySelector(".list-page > .iui-panel");
+  const singleHeading = panel.parentElement.querySelectorAll("h2, h3").length === 1;
+  const flush = getComputedStyle(panel).boxShadow === "none" && getComputedStyle(panel).paddingLeft === "0px";
+  const [a, b] = panel.querySelectorAll(".ctrl");
+  const column = a.getBoundingClientRect().bottom < b.getBoundingClientRect().top;
+  return { aligned, textOnly, nestedHere, linked, same, untouched, mounted, reset, oneStop, current,
+    restoredVisible, visible, described, singleHeading, flush, column };
 }
 
 async function checkListDetails(evalExpr) {

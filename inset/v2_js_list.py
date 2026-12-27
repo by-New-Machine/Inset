@@ -74,7 +74,9 @@ JS_LIST = """\
     spring: "M10 2v1.5l-4.1 1.4a.6.6 0 0 0 .04 1.15l8.12 2.26a.62.62 0 0 1 0 1.2l-8.12 2.26a.62.62 0 0 0 0 1.2l8.12 2.26a.55.55 0 0 1 .04 1.04L10 17.5v.5",
     ease: "M7 1.75h6a2.25 2.25 0 0 1 2.25 2.25v12A2.25 2.25 0 0 1 13 18.25H7A2.25 2.25 0 0 1 4.75 16V4A2.25 2.25 0 0 1 7 1.75ZM5 11h10M9 14.5h2",
     Plot: "M2 13.5c2.5 0 3.8-7 6.5-7 2.3 0 2.9 4.25 5 4.25 2.35 0 3.4-5 4.5-7M2.5 16.5h15",
+    Stack: "M10 2.5 18 7l-8 4.5L2 7zM2 10.5l8 4.25 8-4.25M2 14l8 4 8-4",
   };
+  const listNote = "M5 2.5h7l4 4v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2ZM11.5 3v4h4M6.5 10h6M6.5 13h4";
 
   function listSearch(index, p, search) {
     let parent = index;
@@ -106,7 +108,7 @@ JS_LIST = """\
   }
 
   function entrySearchText(tab, child, pane) {
-    const heading = child.props?.title || pane.querySelector(":scope > .lab .lab-title")?.textContent;
+    const heading = child.props?.title || pane.querySelector(":scope > .lab .lab-title, :scope > .iui-panel > .topbar .bracket")?.textContent;
     const text = child.type === "Text" ? child.props?.text : "";
     return [tab.label, tab.summary, tab.group, tab.bracket, heading, text].join(" ").toLowerCase();
   }
@@ -125,16 +127,23 @@ JS_LIST = """\
     heading.append(title, note);
   }
 
-  function listEntry(parent, detail, tab) {
+  function hasOwnHeading(child) {
+    if (child.type === "Topbar" || child.props?.title) return true;
+    if (child.type !== "Stack" || child.props?.surface !== "panel") return false;
+    const first = elements[child.children?.[0]];
+    return first?.type === "Topbar" && !first.visible && Boolean(first.props?.bracket);
+  }
+
+  function listEntry(parent, detail, tab, fallback) {
     const child = elements[tab.child];
     const drawing = child.type === "Blueprint" && child.props?.figure;
-    const button = listButton(parent, tab, listIcons[drawing || child.type]);
+    const button = listButton(parent, tab, listIcons[drawing || child.type] || fallback);
     const pane = readingNode(detail, "section", "list-page");
     pane.id = button.getAttribute("aria-controls");
     pane.setAttribute("aria-labelledby", button.id);
     if (child.type === "Text") pane.tabIndex = 0;
     pane.hidden = true;
-    if (tab.bracket || !(drawing || child.props?.title || child.type === "Topbar")) {
+    if (tab.bracket || !(drawing || hasOwnHeading(child))) {
       readingNode(pane, "h3", "list-title", tab.bracket || tab.label);
     }
     pane.appendChild(buildElement(tab.child));
@@ -144,6 +153,8 @@ JS_LIST = """\
 
   function listIndex(tabs, parent, detail) {
     const groups = [];
+    // Keep a single text column even when search hides the only illustrated row.
+    const fallback = tabs.some(tab => elements[tab.child].type !== "Text") ? listNote : null;
     const rows = tabs.map(tab => {
       let group = groups.at(-1);
       if (!group || group.name !== tab.group) {
@@ -157,7 +168,7 @@ JS_LIST = """\
         }
         groups.push(group);
       }
-      const row = listEntry(group.node, detail, tab);
+      const row = listEntry(group.node, detail, tab, fallback);
       group.rows.push(row);
       return row;
     });

@@ -716,6 +716,16 @@ _WIDGET_STYLES = (
     outline-offset: -2px;
   }
   .list-page:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; border-radius: var(--inset-radius); }
+  .list-page > .iui-panel {
+    container: list-panel / inline-size;
+    --plot-paper: inherit;
+    padding: 0;
+    box-shadow: none;
+    background: transparent;
+  }
+  @container list-panel (width < 38rem) {
+    .iui-panel > .iui-grid.cols-2:has(> .ctrl) { grid-template-columns: minmax(0, 1fr); }
+  }
   .list-page > .plot-wrap:only-child .plot-title { font: 500 1rem/1.35 var(--sans); letter-spacing: -0.01em; }
   @container reader (width > 37rem) {
     /* A motion figure has a 370px drawing and 84px of header and spacing, plus one hint line. */
@@ -754,6 +764,7 @@ _WIDGET_STYLES = (
     .reader-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
     .list-detail, .list-empty { background: transparent; padding: 0; box-shadow: none; }
     .list-page > .plot-wrap:only-child .plot-meta:has(.plot-title) { align-items: start; padding-top: 11px; margin-bottom: 12px; }
+    .list-page > .iui-panel > .topbar:first-child { padding-top: 11px; }
     .list-empty { padding-block: 28px; }
     .reader-grid.reading > .list-index, .reader-grid:not(.reading) > .list-detail { display: none; }
     .list-back { display: flex; gap: 3px; padding: 0 10px 0 2px; margin: 0 0 10px; color: var(--ink); }

@@ -378,9 +378,14 @@ def make_list_details() -> dict[str, Any]:
     tabs[3]["child"] = "nested"
     tabs[25]["child"] = "plot"
     return {
-        "version": 2, "root": "bundle", "lang": "en", "state": {"current": "r3"},
+        "version": 2, "root": "bundle", "lang": "en", "state": {"current": "r3", "a": 1, "b": 2},
         "elements": {
-            **{f"n{i}": {"type": "Text", "props": {"text": f"Text {i}"}} for i in range(32) if i not in (3, 25)},
+            **{f"n{i}": {"type": "Text", "props": {"text": f"Text {i}"}} for i in range(32) if i not in (1, 3, 25)},
+            "n1": {"type": "Stack", "props": {"surface": "panel"}, "children": ["heading", "controls"]},
+            "heading": {"type": "Topbar", "props": {"bracket": "Entry 1"}},
+            "controls": {"type": "Grid", "props": {"columns": 2}, "children": ["a", "b"]},
+            "a": {"type": "Slider", "props": {"label": "Photos", "bind": "a", "min": 0, "max": 10}},
+            "b": {"type": "Slider", "props": {"label": "Average size", "bind": "b", "min": 0, "max": 10}},
             "bundle": {"type": "Stack", "children": ["tabs", "output", "reset"]},
             "tabs": {"type": "Tabs", "props": {"layout": "list", "bind": "current", "tabs": tabs}},
             "nested": {"type": "Tabs", "props": {
