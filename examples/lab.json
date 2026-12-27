@@ -1,0 +1,6 @@
+{
+  "template": "lab",
+  "lang": "en",
+  "figure": "radii",
+  "params": {"outer": 16, "inset": 4}
+}

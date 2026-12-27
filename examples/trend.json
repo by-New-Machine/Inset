@@ -1,0 +1,10 @@
+{
+  "template": "trend",
+  "lang": "en",
+  "title": "Response time",
+  "unit": "ms",
+  "labels": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+  "values": [38.45, 39.65, 33.2, null, 32.85, 25.6, 21.8],
+  "provenance": "Sample data",
+  "provenanceKind": "sim"
+}
