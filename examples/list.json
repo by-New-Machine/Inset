@@ -1,0 +1,31 @@
+{
+  "template": "list",
+  "lang": "en",
+  "title": "Observing the night sky",
+  "items": [
+    {
+      "title": "The Moon",
+      "group": "Naked eye",
+      "summary": "First quarter",
+      "detail": "Look along the line between day and night. Low sunlight casts long shadows that make crater rims easier to see."
+    },
+    {
+      "title": "The Milky Way",
+      "group": "Naked eye",
+      "summary": "Moonless night",
+      "detail": "Choose a dark spot away from streetlights. Give your eyes time to adapt and look for a faint band crossing the sky."
+    },
+    {
+      "title": "The Pleiades",
+      "group": "Binoculars",
+      "summary": "Wide field",
+      "detail": "Start with the small knot of bright stars in Taurus. Binoculars reveal many fainter stars around it."
+    },
+    {
+      "title": "Jupiter",
+      "group": "Binoculars",
+      "summary": "Steady view",
+      "detail": "Rest your elbows on a firm surface. Sketch the bright points beside Jupiter and compare their positions the next night."
+    }
+  ]
+}

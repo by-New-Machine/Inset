@@ -1,0 +1,18 @@
+{
+  "template": "audit",
+  "lang": "en",
+  "title": "Keyboard review",
+  "provenance": "Example review",
+  "provenanceKind": "sim",
+  "metrics": [{"label": "Passed", "value": 2}, {"label": "Needs work", "value": 1}],
+  "columns": ["Interaction", "Expected result", "Status"],
+  "rows": [
+    ["Enter", "Open the selected row", "Pass"],
+    ["Escape", "Close details", "Pass"],
+    ["Back", "Return focus to the selected row", "Needs work"]
+  ],
+  "diff": {
+    "before": {"lines": ["showList();"]},
+    "after": {"lines": ["showList();", "selectedRow.focus();"]}
+  }
+}

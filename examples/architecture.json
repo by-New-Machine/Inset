@@ -1,0 +1,11 @@
+{
+  "template": "architecture",
+  "lang": "en",
+  "title": "From JSON to a page",
+  "nodes": [
+    {"id": "input", "label": "Read", "detail": "Read UTF-8 JSON. Reject duplicate keys before decoding a document."},
+    {"id": "template", "label": "Expand", "detail": "Turn a compact template into a tree of components. A full document skips this step."},
+    {"id": "checks", "label": "Validate", "detail": "Check the tree, bindings, formulas and control ranges before writing any HTML."},
+    {"id": "output", "label": "Render", "detail": "Include the data, styles and scripts in a single HTML file."}
+  ]
+}

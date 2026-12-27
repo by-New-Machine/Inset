@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+unset CDPATH
+
+cd "$(dirname "$0")/.."
+for tool in python3 git node; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    printf 'Missing %s. See the Checks section in README.md.\n' "$tool" >&2
+    exit 1
+  fi
+done
+node -e 'if (typeof WebSocket !== "function") { console.error("Use Node.js 22.4+ with built-in WebSocket."); process.exit(1) }'
+export PYTHONDONTWRITEBYTECODE=1
+exec python3 -m unittest discover -s tests "$@"

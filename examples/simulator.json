@@ -1,0 +1,13 @@
+{
+  "template": "simulator",
+  "lang": "en",
+  "title": "Space for photos",
+  "provenance": "Estimate",
+  "state": {"count": 200, "size": 2.5},
+  "metrics": [{"formula": "count * size", "unit": " MB"}],
+  "sliders": [
+    {"label": "Photos", "bind": "count", "min": 0, "max": 1000, "step": 10},
+    {"label": "Average size", "bind": "size", "min": 0.5, "max": 5, "step": 0.5, "unit": " MB"}
+  ],
+  "footer": "Originals only, excluding backups and thumbnails."
+}
